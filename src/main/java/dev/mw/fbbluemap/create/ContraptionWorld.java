@@ -1,17 +1,20 @@
 package dev.mw.fbbluemap.create;
 
 import com.flowpowered.math.vector.Vector2i;
-import com.flowpowered.math.vector.Vector3i;
+import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.Chunk;
-import de.bluecolored.bluemap.core.world.Grid;
+import de.bluecolored.bluemap.core.world.DimensionType;
+import de.bluecolored.bluemap.core.world.Entity;
 import de.bluecolored.bluemap.core.world.LightData;
 import de.bluecolored.bluemap.core.world.Region;
 import de.bluecolored.bluemap.core.world.World;
+import de.bluecolored.bluemap.core.world.biome.Biome;
 
-import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * A contraption's blocks as a world of their own, at the place they were taken from (anchor + relative
@@ -41,7 +44,7 @@ final class ContraptionWorld implements World, Chunk
         }
         this.minY = anchorY + min;
         this.maxY = anchorY + max;
-        world.getChunkAtBlock(anchorX, anchorY, anchorZ).getLightData(anchorX, anchorY, anchorZ, anchorLight);
+        world.getChunkAtBlock(anchorX, anchorZ).getLightData(anchorX, anchorY, anchorZ, anchorLight);
     }
 
     // ---- Chunk ----
@@ -53,6 +56,12 @@ final class ContraptionWorld implements World, Chunk
         return state != null ? state : BlockState.AIR;
     }
 
+    @Override
+    public boolean hasLightData()
+    {
+        return true;
+    }
+
     /**
      * The light where the block is in the world, at least the light at the anchor: a turned contraption's blocks
      * may be where (before turning) there's solid ground
@@ -60,26 +69,20 @@ final class ContraptionWorld implements World, Chunk
     @Override
     public LightData getLightData(int x, int y, int z, LightData target)
     {
-        world.getChunkAtBlock(x, y, z).getLightData(x, y, z, target);
+        world.getChunkAtBlock(x, z).getLightData(x, y, z, target);
         return target.set(Math.max(target.getSkyLight(), anchorLight.getSkyLight()), Math.max(target.getBlockLight(), anchorLight.getBlockLight()));
     }
 
     @Override
-    public String getBiome(int x, int y, int z)
+    public Biome getBiome(int x, int y, int z)
     {
-        return world.getChunkAtBlock(x, y, z).getBiome(x, y, z);
+        return world.getChunkAtBlock(x, z).getBiome(x, y, z);
     }
 
     @Override
     public boolean isGenerated()
     {
         return true;
-    }
-
-    @Override
-    public int getDataVersion()
-    {
-        return world.getChunkAtBlock(anchorX, anchorY, anchorZ).getDataVersion();
     }
 
     @Override
@@ -101,12 +104,24 @@ final class ContraptionWorld implements World, Chunk
     }
 
     @Override
+    public boolean hasWorldSurfaceHeights()
+    {
+        return true;
+    }
+
+    @Override
     public int getWorldSurfaceY(int x, int z)
     {
         return maxY;
     }
 
     /** Far below: BlueMap's cave removal never takes a contraption's faces */
+    @Override
+    public boolean hasOceanFloorHeights()
+    {
+        return true;
+    }
+
     @Override
     public int getOceanFloorY(int x, int z)
     {
@@ -116,27 +131,15 @@ final class ContraptionWorld implements World, Chunk
     // ---- World ----
 
     @Override
-    public Path getSaveFolder()
+    public String getId()
     {
-        return world.getSaveFolder();
+        return world.getId();
     }
 
     @Override
-    public String getName()
+    public DimensionType getDimensionType()
     {
-        return world.getName();
-    }
-
-    @Override
-    public int getSkyLight()
-    {
-        return world.getSkyLight();
-    }
-
-    @Override
-    public Vector3i getSpawnPoint()
-    {
-        return world.getSpawnPoint();
+        return world.getDimensionType();
     }
 
     @Override
@@ -152,7 +155,7 @@ final class ContraptionWorld implements World, Chunk
     }
 
     @Override
-    public Chunk getChunkAtBlock(int x, int y, int z)
+    public Chunk getChunkAtBlock(int x, int z)
     {
         return this;
     }
@@ -164,7 +167,7 @@ final class ContraptionWorld implements World, Chunk
     }
 
     @Override
-    public Region getRegion(int x, int z)
+    public Region<Chunk> getRegion(int x, int z)
     {
         return world.getRegion(x, z);
     }
@@ -176,11 +179,14 @@ final class ContraptionWorld implements World, Chunk
     }
 
     @Override
+    public void preloadRegionChunks(int x, int z, Predicate<Vector2i> chunkFilter) { }
+
+    @Override
     public void invalidateChunkCache() { }
 
     @Override
     public void invalidateChunkCache(int x, int z) { }
 
     @Override
-    public void cleanUpChunkCache() { }
+    public void iterateEntities(int minX, int minZ, int maxX, int maxZ, Consumer<Entity> entityConsumer) { }
 }

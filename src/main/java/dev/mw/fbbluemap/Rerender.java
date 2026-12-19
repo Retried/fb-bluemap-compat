@@ -3,8 +3,10 @@ package dev.mw.fbbluemap;
 import com.flowpowered.math.vector.Vector2i;
 import de.bluecolored.bluemap.api.BlueMapAPI;
 import de.bluecolored.bluemap.api.BlueMapMap;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
 import dev.mw.fbbluemap.bluemap.PackExtras;
+import dev.mw.fbbluemap.mixin.ModelAccessor;
 import dev.mw.fbbluemap.util.RegionFiles;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.jetbrains.annotations.Nullable;
@@ -40,7 +42,7 @@ import java.util.stream.Stream;
 public final class Rerender
 {
     /** Raise when a change to the mod changes how something it draws looks on the map */
-    static final int RENDER_VERSION = 3;
+    static final int RENDER_VERSION = 4;
 
     /** In region files: framed blocks, copycats, train tracks (and their curves), display boards */
     static final byte[][] BLOCK_NEEDLES = needles("framedblocks:", "copycat", "create:track", "create:flap_display");
@@ -78,7 +80,9 @@ public final class Rerender
         api = blueMap;
         int generation = GENERATION.incrementAndGet();
 
-        boolean hooked = PackExtras.class.isAssignableFrom(ResourcePack.class);
+        // The mixins took (ModelAccessor is one) and BlueMap makes its resource packs with this mod's extension
+        boolean hooked = ModelAccessor.class.isAssignableFrom(Model.class)
+                && ResourcePack.Extension.REGISTRY.get(PackExtras.TYPE.getKey()) != null;
         if (hooked)
         {
             FBBlueMap.LOGGER.info("BlueMap {} is running: framed blocks and copycats are drawn in their shape and camo, with Create's tracks, curves and contraptions", blueMap.getBlueMapVersion());
@@ -86,7 +90,7 @@ public final class Rerender
         else
         {
             FBBlueMap.LOGGER.error("BlueMap {} is running, but this mod couldn't hook into it: framed blocks stay plain cubes, copycats, curves and contraptions invisible. " +
-                    "This mod needs BlueMap 3.13.", blueMap.getBlueMapVersion());
+                    "This mod needs BlueMap 5.31 (the Forge 1.19.2 backport).", blueMap.getBlueMapVersion());
             return;
         }
 

@@ -1,9 +1,9 @@
 package dev.mw.fbbluemap.create;
 
 import de.bluecolored.bluemap.core.world.BlockState;
-import de.bluecolored.shadow.querz.nbt.CompoundTag;
-import de.bluecolored.shadow.querz.nbt.ListTag;
-import de.bluecolored.shadow.querz.nbt.Tag;
+import dev.mw.fbbluemap.nbt.tag.CompoundTag;
+import dev.mw.fbbluemap.nbt.tag.ListTag;
+import dev.mw.fbbluemap.nbt.tag.Tag;
 import dev.mw.fbbluemap.FBBlueMap;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -60,7 +60,7 @@ public final class DisplayState extends BlockState
 
     private DisplayState(BlockState board, String facing, int width, List<Line> lines)
     {
-        super(board.getFormatted(), board.getProperties());
+        super(board.getId(), board.getProperties());
         this.facing = facing;
         this.width = width;
         this.lines = lines;

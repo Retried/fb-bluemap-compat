@@ -5,8 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.texture.Texture;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
 import dev.mw.fbbluemap.FBBlueMap;
 import org.jetbrains.annotations.Nullable;
 
@@ -78,12 +78,12 @@ public final class FontGlyphs
     }
 
     /** The font files, as read from BlueMap's resource roots (a later root replaces an earlier one) */
-    static final class FontFiles
+    public static final class FontFiles
     {
         private byte[] definition;
         private final Map<String, byte[]> images = new HashMap<>();
 
-        void collect(Path root)
+        public void collect(Path root)
         {
             try
             {
@@ -110,7 +110,7 @@ public final class FontGlyphs
 
     /** @return The font, or null if the files aren't there */
     @Nullable
-    static FontGlyphs build(FontFiles files, ResourcePack pack)
+    public static FontGlyphs build(FontFiles files, ResourcePack pack)
     {
         if (files.definition == null)
         {

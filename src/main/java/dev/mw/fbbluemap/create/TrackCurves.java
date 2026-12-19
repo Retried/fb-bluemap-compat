@@ -1,10 +1,12 @@
 package dev.mw.fbbluemap.create;
 
-import de.bluecolored.bluemap.core.map.hires.BlockModelView;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.world.BlockNeighborhood;
+import de.bluecolored.bluemap.core.map.hires.TileModelView;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
 import de.bluecolored.bluemap.core.world.LightData;
 import de.bluecolored.bluemap.core.world.World;
+import de.bluecolored.bluemap.core.world.block.Block;
+import dev.mw.fbbluemap.mixin.ExtendedBlockAccessor;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.mesh.Mesh;
 import dev.mw.fbbluemap.mesh.MeshEmitter;
@@ -25,7 +27,7 @@ public final class TrackCurves
     private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     /** Called after BlueMap drew the track's own model; adds the curves to it (positions relative to the block) */
-    public static void render(ResourcePack pack, MeshEmitter emitter, BlockNeighborhood<?> block, TrackState state, BlockModelView view)
+    public static void render(ResourcePack pack, MeshEmitter emitter, BlockNeighborhood block, TrackState state, TileModelView view)
     {
         try
         {
@@ -46,7 +48,7 @@ public final class TrackCurves
                     : folder.endsWith("_narrow") ? TrackCurve.NARROW_GAUGE : TrackCurve.STANDARD_GAUGE;
 
             int start = view.getStart();
-            World world = block.getWorld();
+            World world = ((ExtendedBlockAccessor) block).fbbluemap$blockAccess() instanceof Block access ? access.getWorld() : null;
             LightData light = new LightData(0, 0);
             for (TrackCurve curve : state.curves())
             {
@@ -62,7 +64,14 @@ public final class TrackCurves
                     int x = block.getX() + (int) Math.floor(piece.lightOffset()[0]);
                     int y = block.getY() + (int) Math.floor(piece.lightOffset()[1]);
                     int z = block.getZ() + (int) Math.floor(piece.lightOffset()[2]);
-                    world.getChunkAtBlock(x, y, z).getLightData(x, y, z, light);
+                    if (world != null)
+                    {
+                        world.getChunkAtBlock(x, z).getLightData(x, y, z, light);
+                    }
+                    else
+                    {
+                        light.set(block.getLightData().getSkyLight(), block.getLightData().getBlockLight());
+                    }
                     int sun = light.getSkyLight(), blockLight = light.getBlockLight();
 
                     if (tie != null)
@@ -99,7 +108,7 @@ public final class TrackCurves
         }
     }
 
-    private static void emit(MeshEmitter emitter, BlockModelView view, @Nullable Mesh mesh, @Nullable double[] transform, int sun, int blockLight)
+    private static void emit(MeshEmitter emitter, TileModelView view, @Nullable Mesh mesh, @Nullable double[] transform, int sun, int blockLight)
     {
         if (mesh != null && transform != null)
         {

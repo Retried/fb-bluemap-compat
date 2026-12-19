@@ -1,10 +1,10 @@
 package dev.mw.fbbluemap.create;
 
 import de.bluecolored.bluemap.core.world.BlockState;
-import de.bluecolored.shadow.querz.nbt.CompoundTag;
-import de.bluecolored.shadow.querz.nbt.ListTag;
-import de.bluecolored.shadow.querz.nbt.NumberTag;
-import de.bluecolored.shadow.querz.nbt.Tag;
+import dev.mw.fbbluemap.nbt.tag.CompoundTag;
+import dev.mw.fbbluemap.nbt.tag.ListTag;
+import dev.mw.fbbluemap.nbt.tag.NumberTag;
+import dev.mw.fbbluemap.nbt.tag.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -21,7 +21,7 @@ public final class TrackState extends BlockState
 
     public TrackState(BlockState track, List<TrackCurve> curves)
     {
-        super(track.getFormatted(), track.getProperties());
+        super(track.getId(), track.getProperties());
         this.curves = curves;
     }
 

@@ -3,12 +3,12 @@ package dev.mw.fbbluemap.mesh;
 import com.flowpowered.math.vector.Vector3f;
 import com.flowpowered.math.vector.Vector4f;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.BlockModel;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.Element;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.Face;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.TextureVariable;
-import de.bluecolored.bluemap.core.resources.resourcepack.texture.Texture;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Element;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Face;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.TextureVariable;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
 import de.bluecolored.bluemap.core.util.math.MatrixM4f;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,7 +51,7 @@ public final class Mesh
      * @param model the BlueMap model the OBJ belongs to: its texture variables name the textures
      */
     @SuppressWarnings("unchecked")
-    static Mesh of(ObjMesh obj, boolean flipV, BlockModel model)
+    static Mesh of(ObjMesh obj, boolean flipV, Model model)
     {
         float[] uvs = obj.uvs.clone();
         if (flipV)
@@ -72,7 +72,7 @@ public final class Mesh
     /** The faces of a JSON model's elements, the way BlueMap would draw them (without culling) */
     @Nullable
     @SuppressWarnings("unchecked")
-    public static Mesh ofElements(BlockModel model)
+    public static Mesh ofElements(Model model)
     {
         Element[] elements = model.getElements();
         if (elements == null)
@@ -168,7 +168,7 @@ public final class Mesh
     }
 
     /** "#0" names a texture variable of the model, anything else a texture ("create:block/x", maybe as a file path) */
-    private static ResourcePath<Texture> texture(BlockModel model, String name)
+    private static ResourcePath<Texture> texture(Model model, String name)
     {
         if (name.startsWith("#"))
         {

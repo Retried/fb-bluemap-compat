@@ -21,3 +21,4 @@ crash-reports/
 # Local credentials (e.g. CurseForge / Modrinth tokens)
 local.properties
 *.env
+libs/

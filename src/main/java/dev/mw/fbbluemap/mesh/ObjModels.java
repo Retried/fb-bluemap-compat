@@ -4,8 +4,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.BlockModel;
+import de.bluecolored.bluemap.core.util.Key;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.bluemap.PackExtras;
 import org.jetbrains.annotations.Nullable;
@@ -44,20 +45,24 @@ public final class ObjModels
     /**
      * Called before BlueMap bakes the pack, while the models still name their parents: finds the models drawn
      * from an OBJ and reads it.
+     *
+     * @return The font files found on the way, for {@link #loadFont} once BlueMap has its textures
      */
-    public static void load(ResourcePack pack)
+    @Nullable
+    public static FontGlyphs.FontFiles load(ResourcePack pack)
     {
-        Map<String, Source> result = ((PackExtras) pack).fbbluemap$objModels();
+        FontGlyphs.FontFiles fontFiles = null;
+        Map<String, Source> result = PackExtras.of(pack).objModels();
         result.clear();
-        ((PackExtras) pack).fbbluemap$meshes().clear();
+        PackExtras.of(pack).meshes().clear();
         try
         {
             Map<String, String> parents = new HashMap<>();
             Set<String> withElements = new HashSet<>();
-            for (Map.Entry<ResourcePath<BlockModel>, BlockModel> entry : pack.getBlockModels().entrySet())
+            for (Map.Entry<Key, Model> entry : pack.getModels().entrySet())
             {
                 String path = entry.getKey().getFormatted();
-                BlockModel model = entry.getValue();
+                Model model = entry.getValue();
                 if (model.getParent() != null)
                 {
                     parents.put(path, model.getParent().getFormatted());
@@ -69,8 +74,8 @@ public final class ObjModels
             }
 
             // Only a model without elements of its own or from a parent can be an OBJ model
-            List<ResourcePath<BlockModel>> candidates = new ArrayList<>();
-            for (ResourcePath<BlockModel> path : pack.getBlockModels().keySet())
+            List<Key> candidates = new ArrayList<>();
+            for (Key path : pack.getModels().keySet())
             {
                 if (!inheritsElements(path.getFormatted(), parents, withElements))
                 {
@@ -79,22 +84,22 @@ public final class ObjModels
             }
 
             Map<String, Source> own = new HashMap<>();
-            FontGlyphs.FontFiles fontFiles = new FontGlyphs.FontFiles();
-            for (Path root : ((PackExtras) pack).fbbluemap$roots())
+            fontFiles = new FontGlyphs.FontFiles();
+            FontGlyphs.FontFiles files = fontFiles;
+            for (Path root : PackExtras.of(pack).roots())
             {
                 forEachRoot(root, fsRoot ->
                 {
                     readObjModels(fsRoot, candidates, own);
-                    fontFiles.collect(fsRoot);
+                    files.collect(fsRoot);
                 });
             }
-            loadFont(pack, fontFiles);
             if (own.isEmpty())
             {
-                return;
+                return fontFiles;
             }
 
-            for (ResourcePath<BlockModel> path : pack.getBlockModels().keySet())
+            for (Key path : pack.getModels().keySet())
             {
                 String current = path.getFormatted();
                 for (int depth = 0; current != null && depth < 32; depth++)
@@ -114,15 +119,16 @@ public final class ObjModels
         {
             FBBlueMap.LOGGER.warn("Couldn't read the OBJ models of BlueMap's resources, they stay invisible", e);
         }
+        return fontFiles;
     }
 
     /** Minecraft's font, read in the same pass over the resource roots: for the text of Create's display boards */
-    private static void loadFont(ResourcePack pack, FontGlyphs.FontFiles files)
+    public static void loadFont(ResourcePack pack, FontGlyphs.FontFiles files)
     {
         try
         {
             FontGlyphs font = FontGlyphs.build(files, pack);
-            ((PackExtras) pack).fbbluemap$setFont(font);
+            PackExtras.of(pack).setFont(font);
             if (font != null)
             {
                 FBBlueMap.LOGGER.info("Read Minecraft's font for BlueMap: {} characters", font.size());
@@ -137,7 +143,7 @@ public final class ObjModels
     /** @return Whether this model is drawn from an OBJ */
     public static boolean isObj(ResourcePack pack, String modelPath)
     {
-        return ((PackExtras) pack).fbbluemap$objModels().containsKey(modelPath);
+        return PackExtras.of(pack).objModels().containsKey(modelPath);
     }
 
     /**
@@ -147,7 +153,7 @@ public final class ObjModels
     @Nullable
     public static Mesh mesh(ResourcePack pack, String modelPath)
     {
-        Map<String, Object> cache = ((PackExtras) pack).fbbluemap$meshes();
+        Map<String, Object> cache = PackExtras.of(pack).meshes();
         Object mesh = cache.get(modelPath);
         if (mesh == null)
         {
@@ -165,12 +171,12 @@ public final class ObjModels
     {
         try
         {
-            BlockModel model = pack.getBlockModel(new ResourcePath<>(modelPath));
+            Model model = pack.getModels().get(new ResourcePath<>(modelPath));
             if (model == null)
             {
                 return NO_MESH;
             }
-            Source source = ((PackExtras) pack).fbbluemap$objModels().get(modelPath);
+            Source source = PackExtras.of(pack).objModels().get(modelPath);
             Mesh mesh = source != null ? Mesh.of(source.mesh(), source.flipV(), model) : Mesh.ofElements(model);
             return mesh != null && mesh.triangleCount() > 0 ? mesh : NO_MESH;
         }
@@ -198,14 +204,14 @@ public final class ObjModels
         return false;
     }
 
-    private static void readObjModels(Path root, List<ResourcePath<BlockModel>> candidates, Map<String, Source> own)
+    private static void readObjModels(Path root, List<Key> candidates, Map<String, Source> own)
     {
         Path assets = root.resolve("assets");
         if (!Files.isDirectory(assets))
         {
             return;
         }
-        for (ResourcePath<BlockModel> path : candidates)
+        for (Key path : candidates)
         {
             Path namespace = assets.resolve(path.getNamespace());
             if (!Files.isDirectory(namespace))

@@ -1,8 +1,8 @@
 package dev.mw.fbbluemap.create;
 
-import de.bluecolored.bluemap.core.map.hires.BlockModelView;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.world.BlockNeighborhood;
+import de.bluecolored.bluemap.core.map.hires.TileModelView;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
 import de.bluecolored.bluemap.core.world.LightData;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.bluemap.PackExtras;
@@ -24,9 +24,9 @@ public final class DisplayBoards
     private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     /** Called after BlueMap drew the board's controller block; adds the text (positions relative to the block) */
-    public static void render(ResourcePack pack, MeshEmitter emitter, BlockNeighborhood<?> block, DisplayState state, BlockModelView view)
+    public static void render(ResourcePack pack, MeshEmitter emitter, BlockNeighborhood block, DisplayState state, TileModelView view)
     {
-        FontGlyphs font = ((PackExtras) pack).fbbluemap$font();
+        FontGlyphs font = PackExtras.of(pack).font();
         if (font == null)
         {
             return;
@@ -91,7 +91,7 @@ public final class DisplayBoards
     }
 
     /** FlapDisplayRenderOutput#accept, per character */
-    private static void drawSection(MeshEmitter emitter, BlockModelView view, FontGlyphs font, DisplayState.Section section,
+    private static void drawSection(MeshEmitter emitter, TileModelView view, FontGlyphs font, DisplayState.Section section,
                                     int lineColor, double[] transform, float sectionX, int[] front, int sun, int blockLight)
     {
         float standardWidth = section.wide() ? DisplayState.WIDE_FLAP_WIDTH : DisplayState.FLAP_WIDTH;

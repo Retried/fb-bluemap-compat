@@ -1,12 +1,11 @@
 package dev.mw.fbbluemap.mesh;
 
-import de.bluecolored.bluemap.core.map.hires.BlockModelView;
+import de.bluecolored.bluemap.core.map.hires.TileModelView;
 import de.bluecolored.bluemap.core.map.hires.RenderSettings;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockstate.Variant;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
 import de.bluecolored.bluemap.core.util.math.Color;
-import de.bluecolored.bluemap.core.util.math.MatrixM4f;
-import de.bluecolored.bluemap.core.world.BlockNeighborhood;
+import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
 import de.bluecolored.bluemap.core.world.LightData;
 import dev.mw.fbbluemap.FBBlueMap;
 
@@ -18,12 +17,12 @@ public final class ObjBlocks
     private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     /**
-     * Stands in for BlueMap's ResourceModelBuilder#build when the variant's model is an OBJ model.
+     * Stands in for BlueMap's ResourceModelRenderer#render when the variant's model is an OBJ model.
      *
      * @return Whether it was (and the block was drawn here)
      */
     public static boolean render(ResourcePack pack, MeshEmitter emitter, RenderSettings settings,
-                                 BlockNeighborhood<?> block, Variant variant, BlockModelView view, Color color)
+                                 BlockNeighborhood block, Variant variant, TileModelView view, Color color)
     {
         if (!ObjModels.isObj(pack, variant.getModel().getFormatted()))
         {
@@ -43,9 +42,7 @@ public final class ObjBlocks
             blockLight = Math.max(blockLight, above.getBlockLight());
 
             // BlueMap's cave removal, as for its own models
-            boolean cave = block.getY() < settings.getRemoveCavesBelowY()
-                    && block.getY() < block.getChunk().getOceanFloorY(block.getX(), block.getZ()) + settings.getCaveDetectionOceanFloor();
-            if (cave && (settings.isCaveDetectionUsesBlockLight() ? Math.max(blockLight, sun) : sun) == 0)
+            if (block.isRemoveIfCave() && (settings.isCaveDetectionUsesBlockLight() ? Math.max(blockLight, sun) : sun) == 0)
             {
                 return true;
             }
@@ -55,12 +52,9 @@ public final class ObjBlocks
             emitter.emit(view, mesh, null, sun, blockLight);
             emitter.finishTopColor();
             view.initialize(start);
-            if (variant.isRotated())
+            if (variant.isTransformed())
             {
-                view.transform(new MatrixM4f().identity()
-                        .translate(-0.5f, -0.5f, -0.5f)
-                        .multiplyTo(variant.getRotationMatrix())
-                        .translate(0.5f, 0.5f, 0.5f));
+                view.transform(variant.getTransformMatrix());
             }
         }
         catch (RuntimeException e)

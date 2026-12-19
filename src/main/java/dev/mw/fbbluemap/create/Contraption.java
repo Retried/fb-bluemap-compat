@@ -1,11 +1,11 @@
 package dev.mw.fbbluemap.create;
 
 import de.bluecolored.bluemap.core.world.BlockState;
-import de.bluecolored.shadow.querz.nbt.CompoundTag;
-import de.bluecolored.shadow.querz.nbt.ListTag;
-import de.bluecolored.shadow.querz.nbt.LongTag;
-import de.bluecolored.shadow.querz.nbt.NumberTag;
-import de.bluecolored.shadow.querz.nbt.Tag;
+import dev.mw.fbbluemap.nbt.tag.CompoundTag;
+import dev.mw.fbbluemap.nbt.tag.ListTag;
+import dev.mw.fbbluemap.nbt.tag.LongTag;
+import dev.mw.fbbluemap.nbt.tag.NumberTag;
+import dev.mw.fbbluemap.nbt.tag.Tag;
 import dev.mw.fbbluemap.bluemap.ChunkCamos;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;

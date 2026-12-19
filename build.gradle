@@ -20,20 +20,6 @@ legacyForge {
         mappingsVersion = parchment_version
     }
 
-    runs {
-        // Renders a test world with BlueMap and this mod's hooks, without a server (see SelfTest):
-        // ./gradlew.bat runSelftest, then serve build/selftest/web with any static web server and open it in a browser
-        selftest {
-            data()
-            gameDirectory = project.file('build/selftest/game')
-            programArguments.addAll '--mod', mod_id, '--all', '--output', project.file('build/selftest/datagen').absolutePath
-            systemProperty 'fbbluemap.selftest', project.file('build/selftest').absolutePath
-            // Minecraft's assets, for BlueMap
-            systemProperty 'fbbluemap.selftest.assets', project.file("build/moddev/artifacts/client-extra-${minecraft_version}-${forge_version}.jar").absolutePath
-            systemProperty 'fbbluemap.selftest.packs', project.file('build/selftest/packs').absolutePath
-        }
-    }
-
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
@@ -41,42 +27,9 @@ legacyForge {
     }
 }
 
-// The self test needs none of Minecraft's game assets (BlueMap reads textures and models from the client jar), so
-// their download (several hundred MB) is replaced by an empty asset index
-def emptyAssets = tasks.register('emptyAssets') {
-    def root = project.file('build/selftest/emptyassets')
-    def properties = project.file('build/moddev/minecraft_assets.properties')
-    doLast {
-        def index = new File(root, 'indexes/1.19.json')
-        index.parentFile.mkdirs()
-        index.text = '{"objects":{}}'
-        properties.parentFile.mkdirs()
-        properties.text = "asset_index=1.19\nassets_root=${root.absolutePath.replace('\\', '/')}\n"
-    }
-}
-tasks.named('downloadAssets') {
-    enabled = false
-    dependsOn emptyAssets
-}
-tasks.matching { it.name == 'prepareSelftestRun' }.configureEach {
-    dependsOn 'copySelftestPacks'
-}
-
 // Every mixin targets BlueMap's own classes (no Minecraft code), so none needs remapping and there's no refmap
 mixin {
     config "${mod_id}.mixins.json"
-}
-
-configurations {
-    selftestPacks {
-        transitive = false
-    }
-}
-
-// Resource packs for the self test's BlueMap (mod jars it reads assets from, without loading the mods)
-tasks.register('copySelftestPacks', Sync) {
-    from configurations.selftestPacks
-    into project.file('build/selftest/packs')
 }
 
 repositories {
@@ -84,7 +37,8 @@ repositories {
         forRepository {
             maven {
                 name = 'Modrinth'
-                url = 'https://api.modrinth.com/maven'
+                // -Pmodrinth_maven=<url> for a mirror or a local copy of it
+                url = findProperty('modrinth_maven') ?: 'https://api.modrinth.com/maven'
             }
         }
         filter {
@@ -94,19 +48,15 @@ repositories {
     mavenCentral()
 }
 
+// BlueMap 5.31 for Forge 1.19.2 is the backport from https://github.com/Retried/BlueMap, which isn't published to
+// any maven: point bluemap_jar at its Forge jar (implementations/forge/build/libs/*-shadow.jar or the released one)
+def bluemapJar = file(findProperty('bluemap_jar') ?: 'libs/bluemap-forge.jar')
+
 dependencies {
     modCompileOnly "maven.modrinth:framedblocks:${framedblocks_version}"
-    // BlueMap's Forge jar carries BlueMap's core and the BlueMapAPI 2 classes
-    modCompileOnly "maven.modrinth:bluemap:${bluemap_version}"
-
-    // Only for the self test. Create and its addons are optional at runtime: the mod reads their blocks, block
-    // entities and models from the world and the mod jars, and links to none of their code.
-    modRuntimeOnly "maven.modrinth:framedblocks:${framedblocks_version}"
-    modRuntimeOnly "maven.modrinth:bluemap:${bluemap_version}"
-    modRuntimeOnly "maven.modrinth:create:${create_version}"
-    modRuntimeOnly "maven.modrinth:create-connected:${create_connected_version}"
-    // Steam 'n' Rails doesn't start in a dev environment: only its assets go to the self test's BlueMap
-    selftestPacks "maven.modrinth:create-steam-n-rails:${steam_n_rails_version}"
+    // BlueMap's Forge jar carries BlueMap's core, common, BlueNBT and the BlueMapAPI classes
+    compileOnly files(bluemapJar)
+    compileOnly 'com.flowpowered:flow-math:1.0.3'
 
     compileOnly 'org.jetbrains:annotations:26.0.1'
 }
@@ -135,8 +85,6 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
-    // The self test only runs in the dev environment
-    exclude 'dev/mw/fbbluemap/SelfTest*'
     from('LICENSE')
     manifest {
         attributes(

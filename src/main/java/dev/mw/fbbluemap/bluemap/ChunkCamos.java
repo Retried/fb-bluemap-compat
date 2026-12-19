@@ -1,19 +1,24 @@
 package dev.mw.fbbluemap.bluemap;
 
-import de.bluecolored.bluemap.core.mca.MCAChunk;
-import de.bluecolored.bluemap.core.mca.MCAWorld;
+import de.bluecolored.bluemap.core.storage.compression.Compression;
+import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
-import de.bluecolored.shadow.querz.nbt.CompoundTag;
-import de.bluecolored.shadow.querz.nbt.ListTag;
-import de.bluecolored.shadow.querz.nbt.StringTag;
-import de.bluecolored.shadow.querz.nbt.Tag;
+import de.bluecolored.bluemap.core.world.mca.chunk.MCAChunk;
+import dev.mw.fbbluemap.nbt.tag.CompoundTag;
+import dev.mw.fbbluemap.nbt.tag.ListTag;
+import dev.mw.fbbluemap.nbt.tag.StringTag;
+import dev.mw.fbbluemap.nbt.tag.Tag;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.create.DisplayState;
 import dev.mw.fbbluemap.create.TrackCurve;
 import dev.mw.fbbluemap.create.TrackState;
+import dev.mw.fbbluemap.nbt.io.NBTDeserializer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,15 +43,32 @@ public final class ChunkCamos
     private static final String FRAMED_NAMESPACE = "framedblocks:";
     private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
-    /** @return The chunk with its framed blocks, copycats and tracks read, or the chunk itself if it has none */
-    public static MCAChunk wrap(MCAWorld world, CompoundTag chunkTag, MCAChunk chunk)
+    /**
+     * @return The chunk with its framed blocks, copycats and tracks read, or the chunk itself if it has none
+     * (BlueMap's chunk tells by the ids of its block entities)
+     */
+    public static MCAChunk wrap(MCAChunk chunk, byte[] data, int offset, int length, Compression compression)
     {
+        if (!hasDrawnBlockEntities(chunk))
+        {
+            return chunk;
+        }
         try
         {
+            CompoundTag chunkTag;
+            try (InputStream in = compression.decompress(new ByteArrayInputStream(data, offset, length)))
+            {
+                Tag<?> root = new NBTDeserializer(false).fromStream(in).getTag();
+                if (!(root instanceof CompoundTag compound))
+                {
+                    return chunk;
+                }
+                chunkTag = compound;
+            }
             Int2ObjectOpenHashMap<BlockState> states = read(chunkTag, chunk);
-            return states == null ? chunk : new CamoChunk(world, chunk, states);
+            return states == null ? chunk : new CamoChunk(chunk, states);
         }
-        catch (RuntimeException e)
+        catch (IOException | RuntimeException e)
         {
             if (!FAILURE_LOGGED.getAndSet(true))
             {
@@ -54,6 +76,29 @@ public final class ChunkCamos
             }
             return chunk;
         }
+    }
+
+    private static boolean hasDrawnBlockEntities(MCAChunk chunk)
+    {
+        boolean[] found = {false};
+        chunk.iterateBlockEntities(be ->
+        {
+            if (!found[0] && be.getId() != null && isDrawn(be.getId()))
+            {
+                found[0] = true;
+            }
+        });
+        return found[0];
+    }
+
+    /** Block entity ids this mod reads */
+    private static boolean isDrawn(Key id)
+    {
+        String formatted = id.getFormatted();
+        return formatted.startsWith(FRAMED_NAMESPACE)
+                || formatted.endsWith(":copycat")
+                || formatted.equals("create:track")
+                || formatted.equals("create:flap_display");
     }
 
     @Nullable
@@ -100,7 +145,7 @@ public final class ChunkCamos
         String id = blockEntity.getString("id");
         if (id.startsWith(FRAMED_NAMESPACE))
         {
-            if (!blockEntity.containsKey("camo") || !state.getFormatted().startsWith(FRAMED_NAMESPACE))
+            if (!blockEntity.containsKey("camo") || !state.getId().getFormatted().startsWith(FRAMED_NAMESPACE))
             {
                 return null;
             }
@@ -128,7 +173,8 @@ public final class ChunkCamos
     /** Create's copycats and Create Connected's are all named "copycat_..." */
     private static boolean isCopycat(BlockState state)
     {
-        return state.getValue().startsWith("copycat_") || state.getValue().contains("_copycat");
+        String name = state.getId().getValue();
+        return name.startsWith("copycat_") || name.contains("_copycat");
     }
 
     /** @return The camo as a block state, or null if there's none (or it's of an unknown kind) */
@@ -152,7 +198,7 @@ public final class ChunkCamos
             {
                 return null;
             }
-            return new BlockState(fluid.getFormatted().replace(":flowing_", ":"));
+            return new BlockState(Key.parse(fluid.getId().getFormatted().replace(":flowing_", ":")));
         }
         return null;
     }
@@ -183,7 +229,7 @@ public final class ChunkCamos
                 }
             }
         }
-        return new BlockState(name, properties);
+        return new BlockState(Key.parse(name), properties);
     }
 
     private ChunkCamos() { }

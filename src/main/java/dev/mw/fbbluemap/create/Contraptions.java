@@ -2,24 +2,28 @@ package dev.mw.fbbluemap.create;
 
 import com.flowpowered.math.vector.Vector3i;
 import de.bluecolored.bluemap.core.map.TextureGallery;
-import de.bluecolored.bluemap.core.map.hires.BlockModelView;
-import de.bluecolored.bluemap.core.map.hires.HiresTileModel;
+import de.bluecolored.bluemap.core.map.TileMetaConsumer;
+import de.bluecolored.bluemap.core.map.hires.RenderPass;
+import de.bluecolored.bluemap.core.map.hires.RenderPassType;
 import de.bluecolored.bluemap.core.map.hires.RenderSettings;
-import de.bluecolored.bluemap.core.map.hires.blockmodel.BlockStateModelFactory;
-import de.bluecolored.bluemap.core.mca.MCAWorld;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.map.hires.TileModelView;
+import de.bluecolored.bluemap.core.map.hires.block.BlockStateModelRenderer;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.math.Color;
-import de.bluecolored.bluemap.core.world.BlockNeighborhood;
 import de.bluecolored.bluemap.core.world.World;
-import de.bluecolored.shadow.querz.nbt.CompoundTag;
-import de.bluecolored.shadow.querz.nbt.ListTag;
-import de.bluecolored.shadow.querz.nbt.Tag;
+import de.bluecolored.bluemap.core.world.block.Block;
+import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
+import de.bluecolored.bluemap.core.world.mca.MCAWorld;
+import dev.mw.fbbluemap.nbt.io.NBTDeserializer;
+import dev.mw.fbbluemap.nbt.tag.CompoundTag;
+import dev.mw.fbbluemap.nbt.tag.ListTag;
+import dev.mw.fbbluemap.nbt.tag.Tag;
 import dev.mw.fbbluemap.Config;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.util.RegionFiles;
 
 import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,9 +43,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * A contraption is drawn by the tile its anchor block is in (its blocks may reach into the next tiles). BlueMap
  * renders a tile again when its blocks change, not when a contraption turns, so the map shows a contraption as it
  * was the last time its tile was rendered.
+ * <p>
+ * A render pass of BlueMap's hires renderer, after its blocks: one instance per render thread.
  */
-public final class Contraptions
+public final class Contraptions implements RenderPass
 {
+    public static final RenderPassType TYPE = new RenderPassType.Impl(new Key("fbbluemap", "contraptions"), Contraptions::new);
+
+    /** Called once, before BlueMap starts rendering */
+    public static void register()
+    {
+        RenderPassType.REGISTRY.register(TYPE);
+    }
+
     private static final byte[][] NEEDLES = {
             "create:stationary_contraption".getBytes(StandardCharsets.US_ASCII),
             "create:gantry_contraption".getBytes(StandardCharsets.US_ASCII)
@@ -54,17 +68,29 @@ public final class Contraptions
 
     private record Cached(long modified, long size, List<Contraption> contraptions) { }
 
-    /** Called when BlueMap has rendered the blocks of a tile (min and max are its block columns, inclusive) */
-    public static void render(World world, Vector3i modelMin, Vector3i modelMax, HiresTileModel model,
-                              ResourcePack pack, TextureGallery textures, RenderSettings settings)
+    private final ResourcePack pack;
+    private final RenderSettings settings;
+    private final BlockStateModelRenderer blockRenderer;
+    private final Color color = new Color();
+
+    private Contraptions(ResourcePack pack, TextureGallery textures, RenderSettings settings)
     {
-        if (!(world instanceof MCAWorld) || !Config.drawContraptions())
+        this.pack = pack;
+        this.settings = settings;
+        this.blockRenderer = new BlockStateModelRenderer(pack, textures, settings);
+    }
+
+    /** Called when BlueMap renders a tile (min and max are its block columns, inclusive) */
+    @Override
+    public void render(World world, Vector3i modelMin, Vector3i modelMax, Vector3i modelAnchor, TileModelView tileModel, TileMetaConsumer tileMetaConsumer)
+    {
+        if (!(world instanceof MCAWorld mcaWorld) || !Config.drawContraptions())
         {
             return;
         }
         try
         {
-            Path entities = world.getSaveFolder().resolve("entities");
+            Path entities = mcaWorld.getDimensionFolder().resolve("entities");
             if (!Files.isDirectory(entities))
             {
                 return;
@@ -81,7 +107,7 @@ public final class Contraptions
                         if (x >= modelMin.getX() && x <= modelMax.getX() && z >= modelMin.getZ() && z <= modelMax.getZ()
                                 && settings.isInsideRenderBoundaries(x, z))
                         {
-                            draw(contraption, world, modelMin, model, pack, textures, settings);
+                            draw(contraption, world, modelAnchor, tileModel);
                         }
                     }
                 }
@@ -144,7 +170,7 @@ public final class Contraptions
     {
         try
         {
-            Tag<?> tag = Tag.deserialize(new DataInputStream(new ByteArrayInputStream(data)), Tag.DEFAULT_MAX_DEPTH);
+            Tag<?> tag = new NBTDeserializer(false).fromStream(new ByteArrayInputStream(data)).getTag();
             if (!(tag instanceof CompoundTag chunk) || (chunk.getListTag("Entities") == null))
             {
                 return;
@@ -170,22 +196,19 @@ public final class Contraptions
         }
     }
 
-    private static void draw(Contraption contraption, World world, Vector3i modelMin, HiresTileModel model,
-                             ResourcePack pack, TextureGallery textures, RenderSettings settings)
+    private void draw(Contraption contraption, World world, Vector3i modelAnchor, TileModelView tileModel)
     {
-        int start = model.size();
-        BlockModelView view = new BlockModelView(model);
+        TileModelView view = tileModel.initialize();
+        int start = view.getStart();
         ContraptionWorld blocks = new ContraptionWorld(contraption, world);
-        BlockNeighborhood<?> block = new BlockNeighborhood<>(pack, settings, blocks, 0, 0, 0);
-        BlockStateModelFactory factory = new BlockStateModelFactory(pack, textures, settings);
-        Color color = new Color();
+        BlockNeighborhood block = new BlockNeighborhood(new Block(blocks, 0, 0, 0), pack, settings, world.getDimensionType());
         int anchorX = contraption.anchorX(), anchorY = contraption.anchorY(), anchorZ = contraption.anchorZ();
         for (long key : contraption.blocks().keySet())
         {
             int x = Contraption.keyX(key), y = Contraption.keyY(key), z = Contraption.keyZ(key);
             block.set(anchorX + x, anchorY + y, anchorZ + z);
             view.initialize();
-            factory.render(block, view, color);
+            blockRenderer.render(block, view, color);
             view.translate(x, y, z);
         }
         view.initialize(start);
@@ -196,13 +219,12 @@ public final class Contraptions
         if (contraption.axis() >= 0 && contraption.angle() % 360 != 0)
         {
             // Create turns it about the middle of its anchor block
-            view.translate(-0.5, -0.5, -0.5)
-                    .rotate(contraption.angle(), contraption.axis() == 0 ? 1 : 0, contraption.axis() == 1 ? 1 : 0, contraption.axis() == 2 ? 1 : 0)
-                    .translate(0.5, 0.5, 0.5);
+            view.translate(-0.5f, -0.5f, -0.5f)
+                    .rotate((float) contraption.angle(), contraption.axis() == 0 ? 1 : 0, contraption.axis() == 1 ? 1 : 0, contraption.axis() == 2 ? 1 : 0)
+                    .translate(0.5f, 0.5f, 0.5f);
         }
-        // Tile models are relative to the tile's corner (x, z) and y 0
-        view.translate(contraption.x() - modelMin.getX(), contraption.y(), contraption.z() - modelMin.getZ());
+        // Tile models are relative to the tile's anchor
+        view.translate((float) (contraption.x() - modelAnchor.getX()), (float) (contraption.y() - modelAnchor.getY()), (float) (contraption.z() - modelAnchor.getZ()));
     }
 
-    private Contraptions() { }
 }

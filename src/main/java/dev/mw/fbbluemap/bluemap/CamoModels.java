@@ -4,22 +4,24 @@ import com.flowpowered.math.vector.Vector3f;
 import com.flowpowered.math.vector.Vector3i;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import de.bluecolored.bluemap.core.resources.BlockPropertiesConfig;
+import de.bluecolored.bluemap.core.map.hires.block.BlockRendererType;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.BlockModel;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.Element;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.Face;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockmodel.TextureVariable;
-import de.bluecolored.bluemap.core.resources.resourcepack.blockstate.Variant;
-import de.bluecolored.bluemap.core.resources.resourcepack.texture.Texture;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Element;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Face;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.TextureVariable;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
+import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.Direction;
 import de.bluecolored.bluemap.core.util.math.VectorM3f;
 import de.bluecolored.bluemap.core.world.BlockProperties;
 import de.bluecolored.bluemap.core.world.BlockState;
 import dev.mw.fbbluemap.FBBlueMap;
-import dev.mw.fbbluemap.mixin.BlockModelAccessor;
+import dev.mw.fbbluemap.mixin.ModelAccessor;
+import dev.mw.fbbluemap.mixin.ResourcePackAccessor;
 import dev.mw.fbbluemap.shape.FramedGeometry;
 import org.jetbrains.annotations.Nullable;
 
@@ -58,7 +60,7 @@ public final class CamoModels
      * Stands in for {@link ResourcePack#getBlockState(BlockState)} where BlueMap picks a block's model: a framed
      * block gets its shape and camo, everything else what BlueMap would use anyway.
      */
-    public static de.bluecolored.bluemap.core.resources.resourcepack.blockstate.BlockState blockState(ResourcePack pack, BlockState state)
+    public static de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState blockState(ResourcePack pack, BlockState state)
     {
         if (state instanceof CamoBlockState framed)
         {
@@ -72,30 +74,30 @@ public final class CamoModels
     }
 
     /**
-     * Stands in for {@link BlockPropertiesConfig#getBlockProperties(BlockState)}: a framed block takes the
-     * configured properties of its camo (glass doesn't occlude and hides faces between identical neighbours),
-     * on its own shape (a slab never hides its neighbours' faces).
+     * The properties of a framed block (BlueMap asks the resource pack's extensions first): it takes the
+     * properties of its camo (glass doesn't occlude and hides faces between identical neighbours), on its own
+     * shape (a slab never hides its neighbours' faces).
      */
-    public static BlockProperties blockProperties(ResourcePack pack, BlockPropertiesConfig config, BlockState state)
+    public static void blockProperties(ResourcePack pack, BlockState state, BlockProperties.Builder properties)
     {
         if (!(state instanceof CamoBlockState framed) || resource(pack, framed) == null)
         {
-            return config.getBlockProperties(state);
+            return;
         }
         FramedGeometry geometry = framed.geometry();
         BlockState camo = framed.camo(0) != null ? framed.camo(0) : framed.camo(1);
-        BlockProperties.Builder properties = config.getBlockProperties(camo != null ? camo : framed.framed()).toBuilder();
+        // Not through BlueMap's cache: this runs while it loads another entry of it
+        properties.from(((ResourcePackAccessor) pack).fbbluemap$loadBlockProperties(camo != null ? camo : framed.framed()));
         properties.randomOffset(false).alwaysWaterlogged(false);
         if (geometry == null || !geometry.fullCube())
         {
             properties.culling(false).occluding(false);
         }
-        return properties.build();
     }
 
     /** @return The camo a synthetic model of this mod is tinted like, or null for any other model */
     @Nullable
-    public static String tintOf(ResourcePath<BlockModel> model)
+    public static String tintOf(ResourcePath<Model> model)
     {
         if (!NAMESPACE.equals(model.getNamespace()))
         {
@@ -113,9 +115,9 @@ public final class CamoModels
     }
 
     @Nullable
-    private static de.bluecolored.bluemap.core.resources.resourcepack.blockstate.BlockState resource(ResourcePack pack, CamoBlockState state)
+    private static de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState resource(ResourcePack pack, CamoBlockState state)
     {
-        Map<String, Object> cache = ((PackExtras) pack).fbbluemap$camoModels();
+        Map<String, Object> cache = PackExtras.of(pack).camoModels();
         Object resource = cache.get(state.key());
         if (resource == null)
         {
@@ -137,7 +139,7 @@ public final class CamoModels
             }
             cache.put(state.key(), resource);
         }
-        return resource == NONE ? null : (de.bluecolored.bluemap.core.resources.resourcepack.blockstate.BlockState) resource;
+        return resource == NONE ? null : (de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState) resource;
     }
 
     private static Object build(ResourcePack pack, CamoBlockState state)
@@ -178,7 +180,7 @@ public final class CamoModels
             occluding &= look.occluding;
         }
 
-        Map<String, BlockModel> models = new HashMap<>();
+        Map<String, Model> models = new HashMap<>();
         JsonArray multipart = new JsonArray();
         for (int part = 0; part < looks.length; part++)
         {
@@ -187,12 +189,12 @@ public final class CamoModels
             {
                 continue;
             }
-            BlockModel model = ResourcesGson.INSTANCE.fromJson(modelJson, BlockModel.class);
-            model.optimize(pack);
-            model.applyParent(pack);
-            model.calculateProperties(pack);
-            ((BlockModelAccessor) model).fbbluemapSetCulling(culling);
-            ((BlockModelAccessor) model).fbbluemapSetOccluding(occluding);
+            Model model = ResourcesGson.INSTANCE.fromJson(modelJson, Model.class);
+            model.optimize(pack.getTextures());
+            model.applyParent(pack.getModels());
+            model.calculateProperties(pack.getTextures());
+            ((ModelAccessor) model).fbbluemap$setCulling(culling);
+            ((ModelAccessor) model).fbbluemap$setOccluding(occluding);
 
             String tint = looks[part].tint;
             String path = NAMESPACE + ":" + (tint != null ? TINT_PREFIX + tint.replace(':', '/') + "/" : "camo/") + IDS.incrementAndGet();
@@ -211,7 +213,7 @@ public final class CamoModels
 
         JsonObject blockStateJson = new JsonObject();
         blockStateJson.add("multipart", multipart);
-        var resource = ResourcesGson.INSTANCE.fromJson(blockStateJson, de.bluecolored.bluemap.core.resources.resourcepack.blockstate.BlockState.class);
+        var resource = ResourcesGson.INSTANCE.fromJson(blockStateJson, de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState.class);
         // The models aren't in the resource pack: hand them to the variants directly
         resource.forEach(state, 0, 0, 0, variant -> variant.getModel().setResource(models.get(variant.getModel().getFormatted())));
 
@@ -240,12 +242,12 @@ public final class CamoModels
         BlockState camo = state.camo(0) != null ? state.camo(0) : state.camo(1);
         Look look = camo != null ? lookOf(pack, camo) : null;
 
-        Map<String, BlockModel> models = new HashMap<>();
+        Map<String, Model> models = new HashMap<>();
         JsonArray multipart = new JsonArray();
         boolean changed = false;
         for (Variant variant : variants)
         {
-            BlockModel model = variant.getModel().getResource(pack::getBlockModel);
+            Model model = variant.getModel().getResource(pack.getModels()::get);
             if (model == null || model.getElements() == null)
             {
                 return NONE;
@@ -260,10 +262,10 @@ public final class CamoModels
             else
             {
                 changed = true;
-                BlockModel copy = ResourcesGson.INSTANCE.fromJson(modelJson, BlockModel.class);
-                copy.optimize(pack);
-                copy.applyParent(pack);
-                copy.calculateProperties(pack);
+                Model copy = ResourcesGson.INSTANCE.fromJson(modelJson, Model.class);
+                copy.optimize(pack.getTextures());
+                copy.applyParent(pack.getModels());
+                copy.calculateProperties(pack.getTextures());
                 String tint = look != null ? look.tint : null;
                 path = NAMESPACE + ":" + (tint != null ? TINT_PREFIX + tint.replace(':', '/') + "/" : "camo/") + IDS.incrementAndGet();
                 models.put(path, copy);
@@ -283,14 +285,14 @@ public final class CamoModels
         }
         JsonObject blockStateJson = new JsonObject();
         blockStateJson.add("multipart", multipart);
-        var resource = ResourcesGson.INSTANCE.fromJson(blockStateJson, de.bluecolored.bluemap.core.resources.resourcepack.blockstate.BlockState.class);
+        var resource = ResourcesGson.INSTANCE.fromJson(blockStateJson, de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState.class);
         resource.forEach(state, 0, 0, 0, variant -> variant.getModel().setResource(models.get(variant.getModel().getFormatted())));
         return resource;
     }
 
     /** @return The model with its unknown textures replaced, or null if it has none */
     @Nullable
-    private static JsonObject ownModelJson(ResourcePack pack, BlockModel model, Variant variant, @Nullable Look look)
+    private static JsonObject ownModelJson(ResourcePack pack, Model model, Variant variant, @Nullable Look look)
     {
         boolean replaced = false;
         String particle = null;
@@ -397,9 +399,9 @@ public final class CamoModels
     {
         Vector3i normal = direction.toVector();
         VectorM3f rotated = new VectorM3f(normal.getX(), normal.getY(), normal.getZ());
-        if (variant.isRotated())
+        if (variant.isTransformed())
         {
-            rotated.transform(variant.getRotationMatrix());
+            rotated.rotateAndScale(variant.getTransformMatrix());
         }
         return rotated;
     }
@@ -416,7 +418,7 @@ public final class CamoModels
         resource.forEach(state.framed(), 0, 0, 0, variants::add);
         for (Variant variant : variants)
         {
-            BlockModel model = variant.getModel().getResource(pack::getBlockModel);
+            Model model = variant.getModel().getResource(pack.getModels()::get);
             if (model == null || model.getElements() == null)
             {
                 continue;
@@ -445,10 +447,6 @@ public final class CamoModels
     @Nullable
     private static Look lookOf(ResourcePack pack, BlockState camo)
     {
-        if (pack.getBlockStatePath(camo.getFormatted()) == null)
-        {
-            return null;
-        }
         var resource = pack.getBlockState(camo);
         if (resource == null)
         {
@@ -465,12 +463,12 @@ public final class CamoModels
 
         for (Variant variant : variants)
         {
-            BlockModel model = variant.getModel().getResource(pack::getBlockModel);
+            Model model = variant.getModel().getResource(pack.getModels()::get);
             if (model == null)
             {
                 continue;
             }
-            if (model.isLiquid())
+            if (variant.getRenderer() == BlockRendererType.LIQUID)
             {
                 String still = texture(model, "still");
                 if (still == null)
@@ -479,13 +477,13 @@ public final class CamoModels
                 }
                 if (still == null)
                 {
-                    still = camo.getNamespace() + ":block/" + camo.getValue() + "_still";
+                    still = camo.getId().getNamespace() + ":block/" + camo.getId().getValue() + "_still";
                 }
                 String[] textures = new String[6];
                 boolean[] tints = new boolean[6];
                 java.util.Arrays.fill(textures, still);
                 // BlueMap tints water itself; other liquids keep their texture's colour
-                boolean water = camo.getFormatted().equals("minecraft:water");
+                boolean water = camo.getId().getFormatted().equals("minecraft:water");
                 java.util.Arrays.fill(tints, water);
                 tinted |= water;
                 layers.add(new Layer(textures, tints));
@@ -560,11 +558,11 @@ public final class CamoModels
                 tinted |= t;
             }
         }
-        return new Look(layers, ambientOcclusion, culling, occluding, tinted ? camo.getFormatted() : null);
+        return new Look(layers, ambientOcclusion, culling, occluding, tinted ? camo.getId().getFormatted() : null);
     }
 
     @Nullable
-    private static Layer layerOf(BlockModel model, Variant variant, Element element)
+    private static Layer layerOf(Model model, Variant variant, Element element)
     {
         String[] textures = new String[6];
         boolean[] tinted = new boolean[6];
@@ -589,7 +587,7 @@ public final class CamoModels
     }
 
     @Nullable
-    private static String texture(BlockModel model, String name)
+    private static String texture(Model model, String name)
     {
         TextureVariable variable = model.getTextures().get(name);
         if (variable == null)

@@ -1,12 +1,12 @@
 package dev.mw.fbbluemap.mesh;
 
 import de.bluecolored.bluemap.core.map.TextureGallery;
-import de.bluecolored.bluemap.core.map.hires.BlockModelView;
-import de.bluecolored.bluemap.core.map.hires.HiresTileModel;
+import de.bluecolored.bluemap.core.map.hires.TileModelView;
+import de.bluecolored.bluemap.core.map.hires.TileModel;
 import de.bluecolored.bluemap.core.map.hires.RenderSettings;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
-import de.bluecolored.bluemap.core.resources.resourcepack.ResourcePack;
-import de.bluecolored.bluemap.core.resources.resourcepack.texture.Texture;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
 import de.bluecolored.bluemap.core.util.math.Color;
 import org.jetbrains.annotations.Nullable;
 
@@ -54,7 +54,7 @@ public final class MeshEmitter
      * @param view      where the triangles go: they're added at its end, it's left covering only them
      * @param transform a 4x4 matrix (row-major) applied to the positions, null for none
      */
-    public void emit(BlockModelView view, Mesh mesh, @Nullable double[] transform, int sunLight, int blockLight)
+    public void emit(TileModelView view, Mesh mesh, @Nullable double[] transform, int sunLight, int blockLight)
     {
         int count = mesh.triangleCount();
         if (count == 0)
@@ -63,7 +63,7 @@ public final class MeshEmitter
         }
         view.initialize();
         int start = view.add(count);
-        HiresTileModel tile = view.getHiresTile();
+        TileModel tile = view.getTileModel();
         float[] p = mesh.positions;
         float[] t = mesh.uvs;
         double[] v = new double[9];
@@ -100,7 +100,7 @@ public final class MeshEmitter
 
             if (topColor != null && texture != null && facesUp(v))
             {
-                Texture image = texture.getResource(pack::getTexture);
+                Texture image = texture.getResource(pack.getTextures()::get);
                 if (image != null)
                 {
                     mapColor.set(image.getColorPremultiplied());
@@ -124,12 +124,12 @@ public final class MeshEmitter
      *
      * @param view where the quad goes: it's added at its end, it's left covering only it
      */
-    public void emitQuad(BlockModelView view, double[] corners, float[] uv, ResourcePath<Texture> texture,
+    public void emitQuad(TileModelView view, double[] corners, float[] uv, ResourcePath<Texture> texture,
                          float red, float green, float blue, int sunLight, int blockLight)
     {
         view.initialize();
         int face = view.add(2);
-        HiresTileModel tile = view.getHiresTile();
+        TileModel tile = view.getTileModel();
         int textureId = textures.get(texture);
         int[][] triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
         for (int t = 0; t < 2; t++)

@@ -49,12 +49,12 @@ public final class CamoBlockState extends BlockState
      */
     public CamoBlockState(BlockState framed, @Nullable BlockState camoOne, @Nullable BlockState camoTwo, boolean assembled)
     {
-        super(framed.getFormatted(), withMarker(framed.getProperties(), camoName(camoOne) + "|" + camoName(camoTwo)));
+        super(framed.getId(), withMarker(framed.getProperties(), camoName(camoOne) + "|" + camoName(camoTwo)));
         this.framed = framed;
         this.camoOne = camoOne;
         this.camoTwo = camoTwo;
         this.assembled = assembled;
-        this.shapeKey = framed.getFormatted() + new TreeMap<>(framed.getProperties());
+        this.shapeKey = framed.getId().getFormatted() + new TreeMap<>(framed.getProperties());
         this.key = shapeKey + "|" + camoName(camoOne) + "|" + camoName(camoTwo);
     }
 
@@ -72,8 +72,8 @@ public final class CamoBlockState extends BlockState
             return "";
         }
         return camo.getProperties().isEmpty()
-                ? camo.getFormatted()
-                : camo.getFormatted() + new TreeMap<>(camo.getProperties());
+                ? camo.getId().getFormatted()
+                : camo.getId().getFormatted() + new TreeMap<>(camo.getProperties());
     }
 
     /** The block state as it is in the world, without the camo marker */
@@ -107,7 +107,7 @@ public final class CamoBlockState extends BlockState
     {
         if (!geometryResolved)
         {
-            geometry = ShapeIndex.geometry(framed.getFormatted(), framed.getProperties(), shapeKey);
+            geometry = ShapeIndex.geometry(framed.getId().getFormatted(), framed.getProperties(), shapeKey);
             geometryResolved = true;
         }
         return geometry;

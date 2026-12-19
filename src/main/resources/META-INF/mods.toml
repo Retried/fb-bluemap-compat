@@ -1,0 +1,48 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="MIT"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
+description='''
+Makes BlueMap draw FramedBlocks blocks the way they look in game:
+- every framed block in its real shape (slabs, panels, slopes, stairs, posts, fences, doors and so on) instead of a full cube
+- in the camo it wears, both camos for double blocks, with the camo's biome tint (grass, leaves, water)
+- bare framed blocks keep their frame texture, in their real shape
+And what BlueMap misses of Create (optional): copycats in their shape and material, diagonal, sloped and curved
+train tracks (also Steam 'n' Rails'), windmills and other contraptions that stay in place, the text of display boards.
+Server side only: players don't need it.
+'''
+# Adds no blocks or items: clients don't need it
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.${mod_id}]]
+    modId="forge"
+    mandatory=true
+    versionRange="${forge_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="framedblocks"
+    mandatory=true
+    versionRange="${framedblocks_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="bluemap"
+    mandatory=true
+    versionRange="${bluemap_version_range}"
+    ordering="AFTER"
+    side="BOTH"

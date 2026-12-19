@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.mw.fbbluemap.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "BlockColorCalculatorMixin",
+    "BlockModelAccessor",
+    "BlockStateModelFactoryMixin",
+    "HiresModelRendererMixin",
+    "MCAChunkMixin",
+    "ResourceModelBuilderMixin",
+    "ResourcePackMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

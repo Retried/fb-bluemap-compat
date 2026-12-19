@@ -9,7 +9,7 @@ on:
       bluemap_ref:
         description: "Branch, tag or commit of Retried/BlueMap (the Forge 1.19.2 backport) to build against"
         required: false
-        default: "claude/project-thread-aomz35"
+        default: "master"
 
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Retried/BlueMap
-          ref: ${{ github.event.inputs.bluemap_ref || 'claude/project-thread-aomz35' }}
+          ref: ${{ github.event.inputs.bluemap_ref || 'master' }}
           path: BlueMap
           fetch-depth: 0 # BlueMap's version comes from git
 

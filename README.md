@@ -5,15 +5,14 @@ the way they look in game: in their real shape and in the camo they wear. Also d
 [Create](https://modrinth.com/mod/create) and its add-ons: copycat blocks, diagonal, sloped and curved train tracks,
 contraptions such as windmills and the text of display boards (see [Create](#create)).
 
-![A test scene rendered by BlueMap with this mod](docs/selftest-render.jpg)
-
 Built for the [Valhelsia 5](https://www.curseforge.com/minecraft/modpacks/valhelsia-5) modpack (version 5.3.0)
 with BlueMap added on the server:
 
 - Minecraft 1.19.2, Forge 43.3+ (Valhelsia 5.3.0 ships 43.3.8)
 - FramedBlocks 6.8.x (Valhelsia 5.3.0 ships 6.8.6)
 - optional: Create 0.5.1 (Valhelsia 5.3.0 ships 0.5.1.f), with Steam 'n' Rails (1.5.3) and Create Connected (0.7.2)
-- BlueMap **3.13** exactly (the `3.13-forge-1.19.1` build, the last BlueMap for Forge 1.19.x; it runs on 1.19.2)
+- BlueMap **5.31** backported to Forge 1.19.2 ([Retried/BlueMap](https://github.com/Retried/BlueMap)). The 1.2.0
+  version for BlueMap 3.13 is on the [`bluemap-3.13`](../../tree/bluemap-3.13) branch.
 
 ## The problem
 
@@ -48,13 +47,9 @@ Camo changes show up like any other block change: when the chunk is saved, BlueM
 ## Create
 
 What [BluemapCreateEntityAddon](https://github.com/Retried/BluemapCreateEntityAddon) does for BlueMap 5 and Create 6,
-written anew for BlueMap 3.13 and Create 0.5.1 (that add-on has no licence, none of its code is used; the track
+written anew for BlueMap 3.13 (now 5.31 on Forge 1.19.2) and Create 0.5.1 (that add-on has no licence, none of its code is used; the track
 maths follows Create's own code, which is MIT licensed). Create doesn't have to be installed: without it these
 parts simply find nothing to draw.
-
-![A windmill and Create's tracks on BlueMap](docs/selftest-create-windmill.jpg)
-![A curved track on a girder](docs/selftest-create-curve.jpg)
-![A display board](docs/selftest-create-display.jpg)
 
 - **Copycats** (Create's copycat panel and step, Create Connected's copycat block, slab, stairs, beam, board, fence,
   wall, vertical step...): their block models are empty, so BlueMap draws nothing. They're drawn like framed blocks:
@@ -81,28 +76,30 @@ parts simply find nothing to draw.
 
 ## How it works
 
-BlueMapAPI (version 2, in BlueMap 3.13) has markers, the web app and the render queue, but nothing to change how
-blocks are drawn. So:
+BlueMapAPI has markers, the web app and the render queue, but nothing to change how blocks are drawn. BlueMap 5's
+core has some extension points; where they're missing, small mixins (no Minecraft code, so no remapping) do it:
 
 - **BlueMapAPI**: `BlueMapAPI.onEnable` to see BlueMap start (and check the hooks are in place), `getMaps()` and
   `BlueMapWorld.getSaveFolder()` to find the region and entity files, `RenderManager.scheduleMapUpdateTask(map,
   regions, true)` to render the regions with framed blocks, copycats, tracks and contraptions again.
-- **Mixins into BlueMap 3.13's core** (no Minecraft code, so no remapping), all small:
-  - `MCAChunk.create`: while BlueMap loads a chunk, the framed blocks' camos are read from the chunk's block
-    entities, and those blocks become `CamoBlockState`s (the block state plus its camo); copycats get their material
-    the same way, tracks their curves.
-  - `BlockStateModelFactory.renderModel` / `ResourcePack.loadBlockProperties`: for a framed block, BlueMap gets a
-    model of the real shape in the camo's textures, made in memory from resource pack JSON with BlueMap's own model
-    loader and cached per resource pack; its culling / occlusion come from the shape and the camo.
-  - `ResourceModelBuilder.build` / `BlockColorCalculator.getBlockColor`: the tint is looked up by the camo's id;
-    an OBJ model is drawn from its OBJ instead of its (missing) elements.
-  - `ResourcePack.loadResources` / `bake`: the OBJ models and Minecraft's font are read when BlueMap loads its
-    resources; the font's textures are added to the pack in square pages (BlueMap cuts taller textures down).
-  - `BlockStateModelFactory.render`: after a track is drawn, its curves are added; after a display board's
+- **A resource pack extension** (`ResourcePack.Extension.REGISTRY`): when BlueMap loads its resources, the OBJ models
+  and Minecraft's font are read (the font's textures are added to the pack in square pages, BlueMap cuts taller
+  textures down); a framed block gets the block properties (culling, occlusion) of its camo on its own shape.
+- **A render pass** (`RenderPassType.REGISTRY`): after a tile's blocks, the contraptions anchored in it are added.
+- **Mixins into BlueMap 5.31's core**:
+  - `MCAChunkLoader.load`: BlueMap 5 keeps only the id and position of block entities it doesn't know, so for a
+    chunk that has framed blocks, copycats, tracks or display boards, its NBT is read once more (with a copy of
+    Querz's NBT library) and those blocks become `CamoBlockState`s (the block state plus its camo); copycats get
+    their material the same way, tracks their curves.
+  - `BlockStateModelRenderer.renderModel`: for a framed block, BlueMap gets a model of the real shape in the camo's
+    textures, made in memory from resource pack JSON with BlueMap's own model loader and cached per resource pack.
+  - `BlockStateModelRenderer.render`: after a track is drawn, its curves are added; after a display board's
     controller, its text.
-  - `HiresModelRenderer.render`: after a tile's blocks, the contraptions anchored in it are added.
+  - `ResourceModelRenderer.render` / `createElementFace`: an OBJ model is drawn from its OBJ instead of its (missing)
+    elements; the tint is picked by the camo's block state.
+  - Accessors for `Model` (culling, occluding), `ResourcePack.loadBlockProperties` and `ExtendedBlock`.
 
-Because these hooks reach into BlueMap's internals, the mod declares BlueMap `[3.13,3.14)` as a dependency: with
+Because these hooks reach into BlueMap's internals, the mod declares BlueMap `[5.31,6)` as a dependency: with
 another BlueMap version Forge stops at startup with a clear message instead of failing later.
 
 ## Installing
@@ -114,7 +111,7 @@ Server only, players don't need it.
    `scan-for-mod-resources: true` in `config/bluemap/core.conf` (that's the default), BlueMap then reads them from
    the jars in `mods`.
 3. Start the server. The log shows `Read ... OBJ model(s) for BlueMap` and
-   `BlueMap 3.13 is running: framed blocks and copycats are drawn in their shape and camo, ...`, then per map how
+   `BlueMap 5.31 is running: framed blocks and copycats are drawn in their shape and camo, ...`, then per map how
    many regions were queued for rendering.
 
 ### Settings and command
@@ -152,26 +149,19 @@ blocks for rendering, whenever you want. A full re-render works too: `/bluemap f
 ## Building
 
 Needs JDK 17 for the mod itself; ModDevGradle runs its own Minecraft setup tool on Java 21 (Gradle downloads one
-if needed).
+if needed). The BlueMap backport isn't on any maven: build it from
+[Retried/BlueMap](https://github.com/Retried/BlueMap) (or take its release jar) and point the build at its Forge jar:
 
 ```powershell
-./gradlew.bat build
+./gradlew.bat build -Pbluemap_jar=C:/path/to/bluemap-5.31-forge.jar
 ```
 
-The jar ends up in `build/libs/` (`fb-bluemap-compat-1.19.2-<version>.jar`).
+(or copy it to `libs/bluemap-forge.jar`, the default). FramedBlocks comes from the Modrinth maven; with
+`-Pmodrinth_maven=<url>` another copy of it can be used. The jar ends up in `build/libs/`
+(`fb-bluemap-compat-1.19.2-<version>.jar`).
 
-### Self test (no server needed)
-
-```powershell
-./gradlew.bat runSelftest
-```
-
-Runs Forge's data generator (it loads Forge, FramedBlocks, BlueMap and the mixins, but starts no server) with a test
-that writes a small world (chunks with Minecraft's own codecs, block entities written by FramedBlocks, Create's in
-the format Create saves them, contraptions in an entity file), renders it
-with BlueMap the way BlueMap's command line version does, and checks what BlueMap read and drew. The results are in
-`build/selftest/report.txt`; the rendered map is a static BlueMap web app in `build/selftest/web`, to look at with
-any static web server, e.g. `python -m http.server 8765 --bind 127.0.0.1 --directory build/selftest/web`.
+The self test of version 1.2.0 (`runSelftest`) is not ported to BlueMap 5.31 yet; 2.0.0 was tested on a Forge
+1.19.2 server with the BlueMap backport, FramedBlocks 6.8.6 and Create 0.5.1.f.
 
 ## License
 

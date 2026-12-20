@@ -12,7 +12,7 @@ on:
         default: "master"
 
 permissions:
-  contents: read
+  contents: write # for the release of a push to bluemap-5.31
 
 jobs:
   build:
@@ -67,3 +67,20 @@ jobs:
         with:
           name: bluemap-forge-1.19.2
           path: BlueMap/build/release/*-forge.jar
+
+      # every push to bluemap-5.31 becomes a GitHub release with the mod's jar
+      - name: Create Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/bluemap-5.31'
+        working-directory: fb-bluemap-compat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JAR=$(ls build/libs/fb-bluemap-compat-*.jar | grep -v -e '-sources' -e '-javadoc' | head -n 1)
+          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
+          TAG="v$VERSION-build.${{ github.run_number }}"
+          gh release create "$TAG" "$JAR" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "fb-bluemap-compat $VERSION (build ${{ github.run_number }})" \
+            --notes "For Minecraft 1.19.2 / Forge 43.3.8 with the BlueMap 5.31 backport: get BlueMap from https://github.com/Retried/BlueMap/releases/latest. Built from ${{ github.sha }}." \
+            --latest

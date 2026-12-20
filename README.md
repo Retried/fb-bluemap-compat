@@ -104,7 +104,9 @@ another BlueMap version Forge stops at startup with a clear message instead of f
 
 ## Installing
 
-Server only, players don't need it.
+Server only, players don't need it. Download `fb-bluemap-compat-1.19.2-<version>.jar` from the
+[latest release](https://github.com/Retried/fb-bluemap-compat/releases/latest) and the BlueMap backport from
+[its latest release](https://github.com/Retried/BlueMap/releases/latest).
 
 1. Put `fb-bluemap-compat-1.19.2-<version>.jar` into the server's `mods` folder (next to BlueMap and FramedBlocks).
 2. BlueMap needs the mods' textures and models (FramedBlocks' frame, Create's tracks, Steam 'n' Rails' wood): keep
@@ -150,7 +152,7 @@ blocks for rendering, whenever you want. A full re-render works too: `/bluemap f
 
 Needs JDK 17 for the mod itself; ModDevGradle runs its own Minecraft setup tool on Java 21 (Gradle downloads one
 if needed). The BlueMap backport isn't on any maven: build it from
-[Retried/BlueMap](https://github.com/Retried/BlueMap) (or take its release jar) and point the build at its Forge jar:
+[Retried/BlueMap](https://github.com/Retried/BlueMap) (or take the jar from [its latest release](https://github.com/Retried/BlueMap/releases/latest)) and point the build at its Forge jar:
 
 ```powershell
 ./gradlew.bat build -Pbluemap_jar=C:/path/to/bluemap-5.31-forge.jar

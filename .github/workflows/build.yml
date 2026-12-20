@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       bluemap_ref:
-        description: "Branch, tag or commit of Retried/BlueMap (the Forge 1.19.2 backport) to build against"
+        description: "Branch, tag or commit of Retried/BlueMap to build BlueMap from (empty: use its latest release, faster)"
         required: false
-        default: "master"
+        default: ""
 
 permissions:
   contents: write # for the release of a push to bluemap-5.31
@@ -23,15 +23,6 @@ jobs:
         with:
           path: fb-bluemap-compat
 
-      # The BlueMap backport isn't published to any maven: build its Forge jar
-      - name: Checkout BlueMap backport
-        uses: actions/checkout@v4
-        with:
-          repository: Retried/BlueMap
-          ref: ${{ github.event.inputs.bluemap_ref || 'master' }}
-          path: BlueMap
-          fetch-depth: 0 # BlueMap's version comes from git
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -41,12 +32,37 @@ jobs:
             21
             25
 
+      # The BlueMap backport isn't on any maven: take the Forge jar of its latest release (building BlueMap itself
+      # takes most of the time), or build it from a branch when one is asked for
+      - name: Download BlueMap backport
+        if: ${{ !github.event.inputs.bluemap_ref }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p BlueMap/build/release
+          gh release download --repo Retried/BlueMap --pattern '*-forge.jar' --dir BlueMap/build/release
+          ls BlueMap/build/release
+
+      - name: Checkout BlueMap backport
+        if: ${{ github.event.inputs.bluemap_ref }}
+        uses: actions/checkout@v4
+        with:
+          repository: Retried/BlueMap
+          ref: ${{ github.event.inputs.bluemap_ref }}
+          path: BlueMap
+          fetch-depth: 0 # BlueMap's version comes from git
+
       - name: Build BlueMap
+        if: ${{ github.event.inputs.bluemap_ref }}
         working-directory: BlueMap
         run: |
           chmod +x gradlew
           ./gradlew release --stacktrace
           ls build/release
+
+      # keeps Gradle's caches (Minecraft, mappings, dependencies) between runs
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build fb-bluemap-compat
         working-directory: fb-bluemap-compat
@@ -62,15 +78,10 @@ jobs:
           name: fb-bluemap-compat
           path: fb-bluemap-compat/build/libs/*.jar
 
-      - name: Upload BlueMap (Forge 1.19.2 backport)
-        uses: actions/upload-artifact@v4
-        with:
-          name: bluemap-forge-1.19.2
-          path: BlueMap/build/release/*-forge.jar
 
-      # every push to bluemap-5.31 becomes a GitHub release with the mod's jar
+      # every push to bluemap-5.31 becomes a GitHub release with the mod's jar ('[no release]' in the commit message skips it)
       - name: Create Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/bluemap-5.31'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/bluemap-5.31' && !contains(github.event.head_commit.message, '[no release]')
         working-directory: fb-bluemap-compat
         env:
           GH_TOKEN: ${{ github.token }}

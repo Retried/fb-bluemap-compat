@@ -68,6 +68,9 @@ parts simply find nothing to draw.
   BlueMap doesn't read: a windmill's sails were missing. The mod reads them from the world's entity files and draws
   their blocks (framed blocks and copycats on them in their camo), turned as far as they were when the tile was
   rendered. Trains and minecart contraptions are not drawn, they move on.
+- **Snow! Real Magic**: snow on slabs, stairs, fences, fence gates and walls is a block of that mod, which keeps
+  the covered block in its block entity and draws both; its own model is only the snow, so the slab under it was
+  missing. The mod reads the covered block and draws it under the snow.
 - **Display boards**: Create draws their text with a block entity renderer. The mod reads it from the board's block
   entity and draws it letter by letter in Minecraft's font, where Create puts the letters: one per flap, in capitals,
   right aligned and single flap sections as set up, in the line's dye colour, lit up when the line glows. Letters

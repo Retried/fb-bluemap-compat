@@ -42,10 +42,10 @@ import java.util.stream.Stream;
 public final class Rerender
 {
     /** Raise when a change to the mod changes how something it draws looks on the map */
-    static final int RENDER_VERSION = 4;
+    static final int RENDER_VERSION = 5;
 
     /** In region files: framed blocks, copycats, train tracks (and their curves), display boards */
-    static final byte[][] BLOCK_NEEDLES = needles("framedblocks:", "copycat", "create:track", "create:flap_display");
+    static final byte[][] BLOCK_NEEDLES = needles("framedblocks:", "copycat", "create:track", "create:flap_display", "snowrealmagic:");
     /** In entity files: Create's contraptions that stand still (see create.Contraptions) */
     static final byte[][] ENTITY_NEEDLES = needles("create:stationary_contraption", "create:gantry_contraption");
     private static final Pattern REGION_FILE = Pattern.compile("^r\\.(-?\\d+)\\.(-?\\d+)\\.mca$");

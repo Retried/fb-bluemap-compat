@@ -12,6 +12,7 @@ import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.create.DisplayState;
 import dev.mw.fbbluemap.create.TrackCurve;
 import dev.mw.fbbluemap.create.TrackState;
+import dev.mw.fbbluemap.snow.SnowCoveredState;
 import dev.mw.fbbluemap.nbt.io.NBTDeserializer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
@@ -98,7 +99,8 @@ public final class ChunkCamos
         return formatted.startsWith(FRAMED_NAMESPACE)
                 || formatted.endsWith(":copycat")
                 || formatted.equals("create:track")
-                || formatted.equals("create:flap_display");
+                || formatted.equals("create:flap_display")
+                || SnowCoveredState.isSnowBlockEntity(formatted);
     }
 
     @Nullable
@@ -166,6 +168,13 @@ public final class ChunkCamos
         if (id.equals("create:flap_display"))
         {
             return DisplayState.read(state, blockEntity);
+        }
+        if (SnowCoveredState.isSnowBlockEntity(id))
+        {
+            BlockState covered = blockEntity.containsKey("State") ? readState(blockEntity.getCompoundTag("State"))
+                    : blockEntity.containsKey("Block") ? new BlockState(Key.parse(blockEntity.getString("Block"), Key.MINECRAFT_NAMESPACE))
+                    : null;
+            return SnowCoveredState.of(state, covered);
         }
         return null;
     }

@@ -14,6 +14,9 @@ import dev.mw.fbbluemap.create.DisplayState;
 import dev.mw.fbbluemap.create.TrackCurves;
 import dev.mw.fbbluemap.create.TrackState;
 import dev.mw.fbbluemap.mesh.MeshEmitter;
+import dev.mw.fbbluemap.snow.SnowCoveredState;
+import de.bluecolored.bluemap.core.util.Key;
+import java.util.Map;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -37,6 +40,17 @@ public abstract class BlockStateModelRendererMixin
     /** BlueMap makes a renderer per render thread */
     @Unique
     private MeshEmitter fbbluemap$emitter;
+
+    /** The color of a block under Snow! Real Magic's snow, while it is drawn */
+    @Unique
+    private final Color fbbluemap$coveredColor = new Color();
+
+    /** The 2 pixels of snow on a slab under snow */
+    @Unique
+    private static final BlockState FBBLUEMAP$SNOW_LAYER = new BlockState(Key.minecraft("snow"), Map.of("layers", "1"));
+
+    @Shadow
+    public abstract void render(BlockNeighborhood block, BlockState blockState, TileModelView tileModel, Color blockColor);
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void fbbluemap$init(ResourcePack resourcePack, TextureGallery textureGallery, RenderSettings renderSettings, CallbackInfo ci)
@@ -69,6 +83,27 @@ public abstract class BlockStateModelRendererMixin
         else if (state instanceof DisplayState display)
         {
             DisplayBoards.render(resourcePack, fbbluemap$emitter, block, display, tileModel);
+        }
+        else if (state instanceof SnowCoveredState snow)
+        {
+            // Snow! Real Magic's model is only the snow: the block under it is drawn too
+            int start = tileModel.getStart();
+            // the snow lies on the covered block's faces (stairs, walls): lift it a bit so the two don't flicker
+            tileModel.translate(0, 0.01f, 0);
+            Color covered = fbbluemap$coveredColor;
+            render(block, snow.covered(), tileModel.initialize(), covered);
+            if (snow.isSlab())
+            {
+                TileModelView layer = tileModel.initialize();
+                render(block, FBBLUEMAP$SNOW_LAYER, layer, covered);
+                layer.translate(0, 0.5f, 0);
+            }
+            tileModel.initialize(start);
+            if (blockColor.a == 0)
+            {
+                // the snowy slab's own model is empty: the far-away map takes the covered block's color
+                blockColor.set(covered);
+            }
         }
     }
 }

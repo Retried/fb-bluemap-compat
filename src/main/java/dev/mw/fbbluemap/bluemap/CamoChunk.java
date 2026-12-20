@@ -32,6 +32,12 @@ final class CamoChunk extends MCAChunk
         return (x & 15) | (z & 15) << 4 | (y + 2048) << 8;
     }
 
+    /** Every block read from its block entity, by its {@link #key} */
+    void forEachRead(java.util.function.BiConsumer<Integer, BlockState> consumer)
+    {
+        framed.int2ObjectEntrySet().forEach(entry -> consumer.accept(entry.getIntKey(), entry.getValue()));
+    }
+
     /** The chunk BlueMap loaded */
     MCAChunk chunk()
     {

@@ -232,5 +232,24 @@ public final class ChunkCamos
         return new BlockState(Key.parse(name), properties);
     }
 
+    /**
+     * Hands every block of the chunk that this mod read from its block entity (framed blocks, copycats, tracks,
+     * display boards) to the consumer, with its world position. Nothing for a chunk without them.
+     */
+    public static void forEachRead(de.bluecolored.bluemap.core.world.Chunk chunk, int chunkX, int chunkZ, ReadBlockConsumer consumer)
+    {
+        if (chunk instanceof CamoChunk camo)
+        {
+            camo.forEachRead((key, state) -> consumer.accept(
+                    (chunkX << 4) + (key & 15), (key >>> 8) - 2048, (chunkZ << 4) + ((key >>> 4) & 15), state));
+        }
+    }
+
+    @FunctionalInterface
+    public interface ReadBlockConsumer
+    {
+        void accept(int x, int y, int z, BlockState state);
+    }
+
     private ChunkCamos() { }
 }

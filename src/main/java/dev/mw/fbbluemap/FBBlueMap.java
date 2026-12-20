@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import de.bluecolored.bluemap.api.BlueMapAPI;
 import dev.mw.fbbluemap.bluemap.PackExtras;
 import dev.mw.fbbluemap.create.Contraptions;
+import dev.mw.fbbluemap.create.TrackCurveColumns;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -45,6 +46,7 @@ public final class FBBlueMap
         // BlueMap makes its resource packs and renderers when it starts, after the mods are constructed
         PackExtras.register();
         Contraptions.register();
+        TrackCurveColumns.register();
 
         BlueMapAPI.onEnable(Rerender::onEnable);
         BlueMapAPI.onDisable(Rerender::onDisable);

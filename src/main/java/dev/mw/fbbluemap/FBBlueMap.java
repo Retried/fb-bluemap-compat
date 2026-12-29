@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.logging.LogUtils;
 import de.bluecolored.bluemap.api.BlueMapAPI;
+import dev.mw.fbbluemap.bluemap.BlockTints;
 import dev.mw.fbbluemap.bluemap.PackExtras;
 import dev.mw.fbbluemap.create.Contraptions;
 import dev.mw.fbbluemap.create.TrackCurveColumns;
@@ -45,6 +46,7 @@ public final class FBBlueMap
 
         // BlueMap makes its resource packs and renderers when it starts, after the mods are constructed
         PackExtras.register();
+        BlockTints.register();
         Contraptions.register();
         TrackCurveColumns.register();
 

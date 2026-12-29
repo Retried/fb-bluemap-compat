@@ -5,6 +5,7 @@ import de.bluecolored.bluemap.api.BlueMapAPI;
 import de.bluecolored.bluemap.api.BlueMapMap;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
+import dev.mw.fbbluemap.bluemap.BlockTints;
 import dev.mw.fbbluemap.bluemap.PackExtras;
 import dev.mw.fbbluemap.mixin.ModelAccessor;
 import dev.mw.fbbluemap.util.RegionFiles;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,7 +33,7 @@ import java.util.stream.Stream;
 
 /**
  * Uses BlueMapAPI to render again the regions with what this mod draws (framed blocks, copycats, Create's train
- * tracks and contraptions). BlueMap only renders a region again when its file changes, so tiles rendered before
+ * tracks and contraptions, other mods' tinted plants). BlueMap only renders a region again when its file changes, so tiles rendered before
  * this mod was installed would keep the old cubes and miss the rest.
  * <p>
  * Once per map (and again when {@link #RENDER_VERSION} goes up), the map's region files (and entity files, for
@@ -42,7 +44,7 @@ import java.util.stream.Stream;
 public final class Rerender
 {
     /** Raise when a change to the mod changes how something it draws looks on the map */
-    static final int RENDER_VERSION = 5;
+    static final int RENDER_VERSION = 6;
 
     /** In region files: framed blocks, copycats, train tracks (and their curves), display boards */
     static final byte[][] BLOCK_NEEDLES = needles("framedblocks:", "copycat", "create:track", "create:flap_display", "snowrealmagic:");
@@ -143,13 +145,14 @@ public final class Rerender
         }
         int generation = GENERATION.get();
         SCANNER.execute(() -> scan(blueMap, generation, maps, false));
-        return "Searching " + maps.size() + " map(s) for framed blocks, copycats, tracks and contraptions, their regions go into BlueMap's render queue (see the server log).";
+        return "Searching " + maps.size() + " map(s) for framed blocks, copycats, tracks, contraptions and tinted plants, their regions go into BlueMap's render queue (see the server log).";
     }
 
     private static void scan(BlueMapAPI blueMap, int generation, List<BlueMapMap> maps, boolean remember)
     {
         // Maps of the same world share one search
         Map<Path, List<Vector2i>> regionsByWorld = new HashMap<>();
+        Set<String> tintedBlocks = BlockTints.blocks();
         for (BlueMapMap map : maps)
         {
             if (GENERATION.get() != generation)
@@ -168,8 +171,8 @@ public final class Rerender
                 if (regions == null)
                 {
                     long start = System.currentTimeMillis();
-                    List<Vector2i> blocks = regionsWith(worldFolder.resolve("region"), BLOCK_NEEDLES, generation);
-                    List<Vector2i> entities = regionsWith(worldFolder.resolve("entities"), ENTITY_NEEDLES, generation);
+                    List<Vector2i> blocks = regionsWith(worldFolder.resolve("region"), BLOCK_NEEDLES, tintedBlocks, generation);
+                    List<Vector2i> entities = regionsWith(worldFolder.resolve("entities"), ENTITY_NEEDLES, Set.of(), generation);
                     if (blocks == null || entities == null)
                     {
                         return;
@@ -183,7 +186,7 @@ public final class Rerender
                         }
                     }
                     regionsByWorld.put(worldFolder, regions);
-                    FBBlueMap.LOGGER.info("Found framed blocks, copycats, tracks or contraptions in {} region(s) of {} ({} ms)",
+                    FBBlueMap.LOGGER.info("Found framed blocks, copycats, tracks, contraptions or tinted plants in {} region(s) of {} ({} ms)",
                             regions.size(), worldFolder, System.currentTimeMillis() - start);
                 }
                 if (!regions.isEmpty())
@@ -205,7 +208,7 @@ public final class Rerender
 
     /** @return The regions whose file has any of the names, or null if BlueMap was stopped meanwhile */
     @Nullable
-    private static List<Vector2i> regionsWith(Path regionFolder, byte[][] needles, int generation) throws IOException
+    private static List<Vector2i> regionsWith(Path regionFolder, byte[][] needles, Set<String> ids, int generation) throws IOException
     {
         List<Vector2i> regions = new ArrayList<>();
         if (!Files.isDirectory(regionFolder))
@@ -232,7 +235,7 @@ public final class Rerender
             int regionZ = Integer.parseInt(matcher.group(2));
             try
             {
-                if (contains(file, regionX, regionZ, needles))
+                if (contains(file, regionX, regionZ, needles, ids))
                 {
                     regions.add(new Vector2i(regionX, regionZ));
                 }
@@ -247,10 +250,10 @@ public final class Rerender
 
     /**
      * Reads the region file (read only; the server may be writing it meanwhile, then a chunk might just be
-     * missed) and looks for any of the names in its chunks: block names are in the chunk's block palette, block
+     * missed) and looks for any of the names (parts of ids) and ids in its chunks: block names are in the chunk's block palette, block
      * entity and entity ids in their data. Stops at the first hit.
      */
-    static boolean contains(Path file, int regionX, int regionZ, byte[][] needles) throws IOException
+    static boolean contains(Path file, int regionX, int regionZ, byte[][] needles, Set<String> ids) throws IOException
     {
         boolean[] found = new boolean[1];
         RegionFiles.forEachChunk(file, regionX, regionZ, (index, data) ->
@@ -262,6 +265,11 @@ public final class Rerender
                     found[0] = true;
                     return false;
                 }
+            }
+            if (RegionFiles.containsId(data, ids))
+            {
+                found[0] = true;
+                return false;
             }
             return true;
         });

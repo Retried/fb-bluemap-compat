@@ -77,6 +77,14 @@ parts simply find nothing to draw.
   outside plain ASCII (Polish ones too) come from the font's other textures, as in the game. Flaps that turn in the
   game are shown stopped, at the text they turn to.
 
+## Domum Ornamentum
+
+The blocks of [Domum Ornamentum](https://www.curseforge.com/minecraft/mc-mods/domum-ornamentum) (MineColonies' roofs,
+timber frames, panels, pillars, doors, fences...) are made of materials picked in the Architect's Cutter. Their models
+only have placeholder textures, so every shingle roof was grey clay on the map. The mod reads the materials from the
+block entity and draws the block's own model in their textures, like the game does. Domum Ornamentum doesn't have to
+be installed.
+
 ## How it works
 
 BlueMapAPI has markers, the web app and the render queue, but nothing to change how blocks are drawn. BlueMap 5's

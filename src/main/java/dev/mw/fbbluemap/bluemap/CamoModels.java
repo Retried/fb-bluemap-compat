@@ -20,6 +20,7 @@ import de.bluecolored.bluemap.core.util.math.VectorM3f;
 import de.bluecolored.bluemap.core.world.BlockProperties;
 import de.bluecolored.bluemap.core.world.BlockState;
 import dev.mw.fbbluemap.FBBlueMap;
+import dev.mw.fbbluemap.domum.MaterialBlockState;
 import dev.mw.fbbluemap.mixin.ModelAccessor;
 import dev.mw.fbbluemap.mixin.ResourcePackAccessor;
 import dev.mw.fbbluemap.shape.FramedGeometry;
@@ -29,14 +30,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * Builds the models BlueMap draws framed blocks with: the block's real shape ({@link FramedGeometry}), wearing
  * the textures of its camo, side by side (a log camo keeps its bark on the sides and its rings on the ends),
  * tinted like the camo (grass, leaves, water). A double block gets one model per part, each in its own camo.
- * Bare framed blocks keep the frame texture of their own model.
+ * Bare framed blocks keep the frame texture of their own model. Domum Ornamentum's blocks keep their model, with
+ * the textures of the materials they're made of.
  * <p>
  * The models are made in memory, from JSON, by BlueMap's own model loader, the way it loads resource pack
  * models, and cached per resource pack (BlueMap makes a new one when it reloads).
@@ -70,16 +74,44 @@ public final class CamoModels
                 return resource;
             }
         }
+        else if (state instanceof MaterialBlockState block)
+        {
+            var resource = resource(pack, block);
+            if (resource != null)
+            {
+                return resource;
+            }
+        }
         return pack.getBlockState(state);
     }
 
     /**
      * The properties of a framed block (BlueMap asks the resource pack's extensions first): it takes the
      * properties of its camo (glass doesn't occlude and hides faces between identical neighbours), on its own
-     * shape (a slab never hides its neighbours' faces).
+     * shape (a slab never hides its neighbours' faces). A Domum Ornamentum block takes those of its model in its
+     * materials (a timber frame around glass doesn't hide what's behind it).
      */
     public static void blockProperties(ResourcePack pack, BlockState state, BlockProperties.Builder properties)
     {
+        if (state instanceof MaterialBlockState block)
+        {
+            var resource = resource(pack, block);
+            if (resource != null)
+            {
+                boolean[] solid = new boolean[2];
+                resource.forEach(state, 0, 0, 0, variant ->
+                {
+                    Model model = variant.getModel().getResource(pack.getModels()::get);
+                    if (model != null)
+                    {
+                        solid[0] |= model.isCulling();
+                        solid[1] |= model.isOccluding();
+                    }
+                });
+                properties.culling(solid[0]).occluding(solid[1]);
+            }
+            return;
+        }
         if (!(state instanceof CamoBlockState framed) || resource(pack, framed) == null)
         {
             return;
@@ -117,19 +149,31 @@ public final class CamoModels
     @Nullable
     private static de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState resource(ResourcePack pack, CamoBlockState state)
     {
+        return cached(pack, state.key(), () -> build(pack, state));
+    }
+
+    @Nullable
+    private static de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState resource(ResourcePack pack, MaterialBlockState state)
+    {
+        return cached(pack, state.key(), () -> buildMaterials(pack, state));
+    }
+
+    @Nullable
+    private static de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState cached(ResourcePack pack, String key, Supplier<Object> builder)
+    {
         Map<String, Object> cache = PackExtras.of(pack).camoModels();
-        Object resource = cache.get(state.key());
+        Object resource = cache.get(key);
         if (resource == null)
         {
             try
             {
-                resource = build(pack, state);
+                resource = builder.get();
             }
             catch (RuntimeException e)
             {
                 if (!FAILURE_LOGGED.getAndSet(true))
                 {
-                    FBBlueMap.LOGGER.warn("Couldn't build the BlueMap model of {}, it's drawn as before (logged once)", state, e);
+                    FBBlueMap.LOGGER.warn("Couldn't build the BlueMap model of {}, it's drawn as before (logged once)", key, e);
                 }
                 resource = NONE;
             }
@@ -137,7 +181,7 @@ public final class CamoModels
             {
                 cache.clear();
             }
-            cache.put(state.key(), resource);
+            cache.put(key, resource);
         }
         return resource == NONE ? null : (de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState) resource;
     }
@@ -231,16 +275,81 @@ public final class CamoModels
      */
     private static Object buildOwnModel(ResourcePack pack, CamoBlockState state)
     {
-        var original = pack.getBlockState(state.framed());
+        BlockState camo = state.camo(0) != null ? state.camo(0) : state.camo(1);
+        Look look = camo != null ? lookOf(pack, camo) : null;
+        return retextured(pack, state.framed(), state, look != null ? look.tint : null, (texture, side) ->
+        {
+            if (texture != null && pack.getTextures().containsKey(texture))
+            {
+                return null;
+            }
+            if (look != null)
+            {
+                Layer layer = look.layers.get(0);
+                if (layer.textures[side] != null)
+                {
+                    return new FaceTexture(layer.textures[side], layer.tinted[side] ? 0 : -1);
+                }
+                String camoTexture = firstTexture(layer);
+                if (camoTexture != null)
+                {
+                    return new FaceTexture(camoTexture, -1);
+                }
+            }
+            return new FaceTexture(FRAME_TEXTURE, -1);
+        });
+    }
+
+    /**
+     * A Domum Ornamentum block keeps its model. Like in the game, each placeholder texture is swapped for the
+     * texture its material has on that side, where the model has it and without the material's tint.
+     */
+    private static Object buildMaterials(ResourcePack pack, MaterialBlockState state)
+    {
+        Map<BlockState, Optional<Look>> looks = new HashMap<>();
+        return retextured(pack, state.block(), state, null, (texture, side) ->
+        {
+            BlockState material = texture != null ? state.material(texture.getFormatted()) : null;
+            Look look = material != null ? looks.computeIfAbsent(material, m -> Optional.ofNullable(lookOf(pack, m))).orElse(null) : null;
+            if (look == null)
+            {
+                return null;
+            }
+            Layer layer = look.layers.get(0);
+            String materialTexture = layer.textures[side] != null ? layer.textures[side] : firstTexture(layer);
+            return materialTexture != null ? new FaceTexture(materialTexture, -1) : null;
+        });
+    }
+
+    private record FaceTexture(String texture, int tintIndex) { }
+
+    @FunctionalInterface
+    private interface Retexture
+    {
+        /**
+         * @param texture the texture of the model's face, null if undefined
+         * @param side    the side the face points to in the world
+         * @return What to draw instead, or null to keep the texture
+         */
+        @Nullable
+        FaceTexture of(@Nullable ResourcePath<Texture> texture, int side);
+    }
+
+    /**
+     * @param base  the block state whose models are taken
+     * @param state the block state the result is made for
+     * @param tint  the block the changed models are tinted like, or null
+     * @return The block state's models with other textures, or {@link #NONE} if none changes
+     */
+    private static Object retextured(ResourcePack pack, BlockState base, BlockState state, @Nullable String tint, Retexture retexture)
+    {
+        var original = pack.getBlockState(base);
         if (original == null)
         {
             return NONE;
         }
         List<Variant> variants = new ArrayList<>();
-        original.forEach(state.framed(), 0, 0, 0, variants::add);
-
-        BlockState camo = state.camo(0) != null ? state.camo(0) : state.camo(1);
-        Look look = camo != null ? lookOf(pack, camo) : null;
+        original.forEach(base, 0, 0, 0, variants::add);
 
         Map<String, Model> models = new HashMap<>();
         JsonArray multipart = new JsonArray();
@@ -252,7 +361,7 @@ public final class CamoModels
             {
                 return NONE;
             }
-            JsonObject modelJson = ownModelJson(pack, model, variant, look);
+            JsonObject modelJson = retexturedJson(model, variant, retexture);
             String path;
             if (modelJson == null)
             {
@@ -266,7 +375,6 @@ public final class CamoModels
                 copy.optimize(pack.getTextures());
                 copy.applyParent(pack.getModels());
                 copy.calculateProperties(pack.getTextures());
-                String tint = look != null ? look.tint : null;
                 path = NAMESPACE + ":" + (tint != null ? TINT_PREFIX + tint.replace(':', '/') + "/" : "camo/") + IDS.incrementAndGet();
                 models.put(path, copy);
             }
@@ -290,9 +398,9 @@ public final class CamoModels
         return resource;
     }
 
-    /** @return The model with its unknown textures replaced, or null if it has none */
+    /** @return The model with its textures replaced, or null if all of them stay */
     @Nullable
-    private static JsonObject ownModelJson(ResourcePack pack, Model model, Variant variant, @Nullable Look look)
+    private static JsonObject retexturedJson(Model model, Variant variant, Retexture retexture)
     {
         boolean replaced = false;
         String particle = null;
@@ -308,29 +416,14 @@ public final class CamoModels
             {
                 Face face = entry.getValue();
                 ResourcePath<Texture> texture = face.getTexture().getTexturePath(model.getTextures()::get);
-                String texturePath;
-                int tintIndex = face.getTintindex();
-                if (texture != null && pack.getTextures().containsKey(texture))
+                FaceTexture replacement = retexture.of(texture, sideOf(rotated(entry.getKey(), variant)));
+                if (replacement == null && texture == null)
                 {
-                    texturePath = texture.getFormatted();
+                    continue;
                 }
-                else
-                {
-                    replaced = true;
-                    int side = sideOf(rotated(entry.getKey(), variant));
-                    texturePath = FRAME_TEXTURE;
-                    tintIndex = -1;
-                    if (look != null)
-                    {
-                        Layer layer = look.layers.get(0);
-                        String camoTexture = layer.textures[side] != null ? layer.textures[side] : firstTexture(layer);
-                        if (camoTexture != null)
-                        {
-                            texturePath = camoTexture;
-                            tintIndex = layer.textures[side] != null && layer.tinted[side] ? 0 : -1;
-                        }
-                    }
-                }
+                replaced |= replacement != null;
+                String texturePath = replacement != null ? replacement.texture() : texture.getFormatted();
+                int tintIndex = replacement != null ? replacement.tintIndex() : face.getTintindex();
                 if (particle == null)
                 {
                     particle = texturePath;

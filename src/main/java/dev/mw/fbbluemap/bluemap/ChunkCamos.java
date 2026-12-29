@@ -10,6 +10,7 @@ import dev.mw.fbbluemap.nbt.tag.StringTag;
 import dev.mw.fbbluemap.nbt.tag.Tag;
 import dev.mw.fbbluemap.FBBlueMap;
 import dev.mw.fbbluemap.create.DisplayState;
+import dev.mw.fbbluemap.domum.MaterialBlockState;
 import dev.mw.fbbluemap.create.TrackCurve;
 import dev.mw.fbbluemap.create.TrackState;
 import dev.mw.fbbluemap.snow.SnowCoveredState;
@@ -37,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *                 Material: {Name: "minecraft:stone", Properties: {...}}}
  * Create tracks: {id: "create:track", x, y, z, Connections: [...]}  (see TrackState)
  * Create display boards: {id: "create:flap_display", x, y, z, Controller: 1b, Display0: {...}, ...}  (see DisplayState)
+ * Domum Ornamentum: {id: "domum_ornamentum:materially_retexturable", x, y, z, textureData: {...}}  (see MaterialBlockState)
  * </pre>
  */
 public final class ChunkCamos
@@ -100,6 +102,7 @@ public final class ChunkCamos
                 || formatted.endsWith(":copycat")
                 || formatted.equals("create:track")
                 || formatted.equals("create:flap_display")
+                || formatted.equals(MaterialBlockState.BLOCK_ENTITY)
                 || SnowCoveredState.isSnowBlockEntity(formatted);
     }
 
@@ -168,6 +171,10 @@ public final class ChunkCamos
         if (id.equals("create:flap_display"))
         {
             return DisplayState.read(state, blockEntity);
+        }
+        if (id.equals(MaterialBlockState.BLOCK_ENTITY))
+        {
+            return MaterialBlockState.read(state, blockEntity);
         }
         if (SnowCoveredState.isSnowBlockEntity(id))
         {

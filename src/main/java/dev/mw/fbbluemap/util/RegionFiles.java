@@ -7,9 +7,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -141,6 +143,46 @@ public final class RegionFiles
             return true;
         }
         return false;
+    }
+
+    /**
+     * Looks for any of the ids ("namespace:name") as a whole, in one pass however many there are. In the NBT a text
+     * follows its length (two bytes): below 45 that's no character an id can have, longer ids may be missed.
+     */
+    public static boolean containsId(byte[] data, Set<String> ids)
+    {
+        if (ids.isEmpty())
+        {
+            return false;
+        }
+        for (int i = 0; i < data.length; i++)
+        {
+            if (data[i] != ':')
+            {
+                continue;
+            }
+            int start = i;
+            while (start > 0 && isIdCharacter(data[start - 1]))
+            {
+                start--;
+            }
+            int end = i + 1;
+            while (end < data.length && isIdCharacter(data[end]))
+            {
+                end++;
+            }
+            if (ids.contains(new String(data, start, end - start, StandardCharsets.US_ASCII)))
+            {
+                return true;
+            }
+            i = end - 1;
+        }
+        return false;
+    }
+
+    private static boolean isIdCharacter(byte b)
+    {
+        return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '-' || b == '.' || b == '/';
     }
 
     private RegionFiles() { }

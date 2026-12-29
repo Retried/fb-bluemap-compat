@@ -85,6 +85,16 @@ only have placeholder textures, so every shingle roof was grey clay on the map. 
 block entity and draws the block's own model in their textures, like the game does. Domum Ornamentum doesn't have to
 be installed.
 
+## Other mods' leaves and grasses
+
+Many mods' leaves, vines and grasses have a gray texture that the game colours in client code. BlueMap only knows
+Minecraft's own (and Twilight Forest's), so willows, palms or sprouts of Biomes O' Plenty were gray on the map. The mod
+brings the colours those mods use (by biome, or their fixed colour) for Biomes O' Plenty, Environmental, Atmospheric,
+Autumnity, Upgrade Aquatic, Windswept, Woodworks, Quark, Immersive Weathering, Blue Skies, Ecologics, Valhelsia
+Structures, Farmer's Respite and Botania. They're in `assets/fbbluemap/blockColors.json`; to add or change one, put a
+resource pack with a `blockColors.json` of the same format into `config/bluemap/packs`. Needs
+`scan-for-mod-resources: true` (see [Installing](#installing)).
+
 ## How it works
 
 BlueMapAPI has markers, the web app and the render queue, but nothing to change how blocks are drawn. BlueMap 5's
@@ -132,7 +142,7 @@ Server only, players don't need it. Download `fb-bluemap-compat-1.19.2-<version>
 `config/fbbluemap-common.toml`:
 
 - `rerenderAfterInstall` (default `true`): render the regions with framed blocks, copycats, Create's tracks,
-  contraptions and display boards again once per map after installing (and once more after an update of the mod that changes how they
+  contraptions, display boards and tinted plants again once per map after installing (and once more after an update of the mod that changes how they
   look). Set to `false` to leave the existing tiles alone (they update as their regions change).
 - `drawContraptions` (default `true`): draw Create's contraptions that stay in place.
 

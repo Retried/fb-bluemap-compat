@@ -43,7 +43,7 @@ import java.util.stream.Stream;
 public final class Rerender
 {
     /** Raise when a change to the mod changes how something it draws looks on the map */
-    static final int RENDER_VERSION = 6;
+    static final int RENDER_VERSION = 7;
 
     /** In region files: framed blocks, copycats, train tracks (and their curves), display boards, Domum Ornamentum */
     static final byte[][] BLOCK_NEEDLES = needles("framedblocks:", "copycat", "create:track", "create:flap_display", "snowrealmagic:", MaterialBlockState.BLOCK_ENTITY);
